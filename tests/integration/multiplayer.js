@@ -5,7 +5,7 @@
  * running with DB access, and `npm install --no-save socket.io-client` for the test client.
  *
  *   GAME_URL=http://localhost:3000 SITE_URL=http://127.0.0.1:8000/index.php \
- *   DB_PASSWORD=change-me node tests/integration/multiplayer.js
+ *   node tests/integration/multiplayer.js
  *
  * It is not part of `npm test`, because it needs those servers up.
  */
@@ -32,16 +32,16 @@ async function siteTicket(login, password, gameId) {
     const csrfFrom = async (route) => {
         const res = await fetch(`${SITE_URL}?url=${route}`, { headers: { cookie } });
         keep(res);
-        return (await res.text()).match(/name="_csrf" value="([^"]+)"/)[1];
+        return (await res.text()).match(/name="csrf_token" value="([^"]+)"/)[1];
     };
     let token = await csrfFrom('login');
     let res = await fetch(`${SITE_URL}?url=login`, {
         method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ _csrf: token, login, password }),
+        body: new URLSearchParams({ csrf_token: token, username: login, password }),
     });
     keep(res);
     token = await csrfFrom('games');
-    const body = { _csrf: token };
+    const body = { csrf_token: token };
     if (gameId) body.game_id = String(gameId);
     res = await fetch(`${SITE_URL}?url=games/play`, {
         method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
@@ -65,17 +65,23 @@ function connect(auth) {
     });
 }
 
+/** Game names on the site's "Find a game" page (the first column of each table row). */
+async function siteGameNames() {
+    const html = await (await fetch(`${SITE_URL}?url=games`)).text();
+    return [...html.matchAll(/<tr>\s*<td>([^<]*)<\/td>/g)].map(m => m[1].replace(/&#039;/g, "'"));
+}
+
 const names = (c) => (c.lobby?.players || []).map(p => p.name);
 
 (async () => {
     const db = await mysql.createConnection({
-        host: process.env.DB_HOST || 'localhost', user: process.env.DB_USER || 'dominion_app',
-        password: process.env.DB_PASSWORD ?? 'change-me', database: process.env.DB_NAME || 'dominion',
+        host: process.env.DB_HOST || 'localhost', user: process.env.DB_USER || 'root',
+        password: process.env.DB_PASSWORD ?? '', database: process.env.DB_NAME || 'dominion',
     });
     const gameRow = async (id) => (await db.execute('SELECT * FROM games WHERE game_id = ?', [id]))[0][0];
 
     // Seeded sample games were closed when the server started.
-    const [[{ open }]] = await db.execute("SELECT COUNT(*) AS open FROM games WHERE status <> 'finished'");
+    const [[{ open }]] = await db.execute("SELECT COUNT(*) AS open FROM games WHERE status != 'finished'");
     check('stale games closed on server start', open === 0, `open=${open}`);
 
     // 1. A logged-in member hosts a new game through the site.
@@ -111,8 +117,7 @@ const names = (c) => (c.lobby?.players || []).map(p => p.name);
     check('first match gets no events from the second', host.events.length === before);
 
     // 5. The site's search lists both live matches.
-    const search = await (await fetch(`${SITE_URL}?url=api/games`)).json();
-    const listed = search.games.map(g => g.name);
+    const listed = await siteGameNames();
     check('site search lists both live matches', listed.includes("Player One's game") && listed.includes('Guest game'),
         JSON.stringify(listed));
 
@@ -142,8 +147,8 @@ const names = (c) => (c.lobby?.players || []).map(p => p.name);
     other.socket.disconnect();
     await wait(300);
     check('empty match marked finished', (await gameRow(gameId)).status === 'finished');
-    const after = await (await fetch(`${SITE_URL}?url=api/games`)).json();
-    check('search is empty once everyone leaves', after.total === 0, JSON.stringify(after.games));
+    const after = await siteGameNames();
+    check('search is empty once everyone leaves', after.length === 0, JSON.stringify(after));
 
     await db.end();
     console.log(`\n${passed} passed, ${failed} failed`);
