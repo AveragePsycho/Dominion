@@ -45,11 +45,11 @@ describe('Dominion Gameplay Testing Suite', () => {
     });
 
     beforeEach(() => {
-        // Reset the board size to a manageable 6x6 for testing
+        // 6x6 is plenty for tests
         setBoardCols(6);
         setBoardRows(6);
         
-        // Setup a fresh game structure
+        // Fresh game
         const game = createNewGame();
         game.players = {
             'socket-p1': { id: 1, name: 'Player 1', color: 'hsl(120, 90%, 60%)', isReady: true },
@@ -76,7 +76,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             expect(spawnPoints[0].playerId).toBe(1);
             expect(spawnPoints[1].playerId).toBe(2);
             
-            // Check that spawn points don't occupy the exact same tile
+            // No two spawns on the same tile
             expect(spawnPoints[0].row === spawnPoints[1].row && spawnPoints[0].col === spawnPoints[1].col).toBe(false);
         });
 
@@ -91,7 +91,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             expect(timelineAlpha.currentState.gameStep).toBe(0);
             expect(timelineAlpha.keyframes).toHaveLength(1);
 
-            // Verify both player generals exist on the board
+            // Both generals made it onto the board
             const p1Gen = findGeneral(1, timelineAlpha.currentState);
             const p2Gen = findGeneral(2, timelineAlpha.currentState);
             expect(p1Gen).not.toBeNull();
@@ -105,7 +105,7 @@ describe('Dominion Gameplay Testing Suite', () => {
         beforeEach(() => {
             game = getGame();
             
-            // Manually populate a custom, clean board for predictable movement testing
+            // Hand-built board so movement is predictable
             const cols = 6;
             const rows = 6;
             setBoardCols(cols);
@@ -164,7 +164,7 @@ describe('Dominion Gameplay Testing Suite', () => {
         });
 
         test('processMove rejects illegal non-contiguous moves or movements through mountains', () => {
-            // Attempt move through Mountain at [0][2]
+            // Through the mountain at [0][2]
             const actionThroughMountain = {
                 path: [
                     { row: 0, col: 0 },
@@ -177,7 +177,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             processMove(1, actionThroughMountain, 'timeline-alpha', game);
             expect(timeline.currentState.moves).toHaveLength(0);
 
-            // Attempt diagonal non-contiguous jump
+            // Diagonal jump
             const actionDiagonalJump = {
                 path: [
                     { row: 0, col: 0 },
@@ -191,7 +191,7 @@ describe('Dominion Gameplay Testing Suite', () => {
         });
 
         test('processMove redirects active armies correctly and cancels the prior move, returning troops', () => {
-            // Initiate first move
+            // First move
             const action1 = {
                 path: [
                     { row: 0, col: 0 },
@@ -204,15 +204,15 @@ describe('Dominion Gameplay Testing Suite', () => {
             expect(timeline.currentState.moves).toHaveLength(1);
             expect(timeline.currentState.board[0][0].army).toBe(1);
 
-            // Advance time by 1 tick so army moves to [0][1]
+            // One step so the army's on [0][1]
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
-            runSingleTickLogic(timeline.currentState, 'timeline-alpha', game); // 2 progress ticks = 1 move step (MOVE_TICKS = 2)
+            runSingleTickLogic(timeline.currentState, 'timeline-alpha', game); // MOVE_TICKS = 2, so 2 ticks per step
 
             const activeMove = timeline.currentState.moves[0];
             expect(activeMove.pathIndex).toBe(1); // At [0][1]
             expect(timeline.currentState.board[0][1].ownerId).toBe(1);
 
-            // Redirect: Player issues a new path starting from [0][1] to [0][0]
+            // Redirect from [0][1] back to [0][0]
             const actionRedirect = {
                 path: [
                     { row: 0, col: 1 },
@@ -222,9 +222,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             };
             processMove(1, actionRedirect, 'timeline-alpha', game);
 
-            // Old move should be cancelled and removed.
-            // Since path starting tile [0][1] now has the returned armies (99) + its own 1 (ownerId was 1),
-            // issuing a new move leaves 1 behind and moves 98.
+            // Old move's gone. [0][1] gets the 99 back + its own 1, new move leaves 1 and takes 98.
             expect(timeline.currentState.moves).toHaveLength(1);
             const redirectMove = timeline.currentState.moves[0];
             expect(redirectMove.army).toBe(98);
@@ -235,7 +233,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             // Set limit to 2
             game.settings.maxMovingArmies = 2;
 
-            // Populate player 1 tiles with armies
+            // Give player 1 some armies
             timeline.currentState.board[1][0] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 50 };
             timeline.currentState.board[2][0] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 50 };
             timeline.currentState.board[3][0] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 50 };
@@ -264,7 +262,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             expect(timeline.currentState.moves).toHaveLength(2);
             expect(timeline.currentState.moves[1].path[0]).toEqual({ row: 2, col: 0 });
 
-            // Issue Move 3: from [3][0] to [3][1] -> Should be blocked because limit is 2
+            // Move 3: [3][0] -> [3][1], blocked (limit is 2)
             const action3 = {
                 path: [
                     { row: 3, col: 0 },
@@ -273,7 +271,7 @@ describe('Dominion Gameplay Testing Suite', () => {
                 isSplit: false
             };
             processMove(1, action3, 'timeline-alpha', game);
-            // moves length should still be 2, not 3
+            // still 2
             expect(timeline.currentState.moves).toHaveLength(2);
 
             // Redirect Move 1: from [1][0] to [1][2]
@@ -287,26 +285,25 @@ describe('Dominion Gameplay Testing Suite', () => {
             };
             processMove(1, actionRedirect, 'timeline-alpha', game);
 
-            // The moves count should still be 2
+            // still 2
             expect(timeline.currentState.moves).toHaveLength(2);
 
-            // Move 1's destination should now be [1][2]
+            // Move 1 now heads to [1][2]
             const redirectedMove = timeline.currentState.moves.find(m => m.path[m.path.length - 1].row === 1 && m.path[m.path.length - 1].col === 2);
             expect(redirectedMove).toBeDefined();
             expect(redirectedMove.army).toBe(49); // 50 - 1 left behind
 
-            // Move 2 should remain completely intact
+            // Move 2 untouched
             const intactMove = timeline.currentState.moves.find(m => m.path[0].row === 2 && m.path[0].col === 0);
             expect(intactMove).toBeDefined();
             expect(intactMove.army).toBe(49); // 50 - 1 left behind
         });
 
         test('processMove allows prefix and destination path extensions seamlessly without resetting movement progress', () => {
-            // Set up board for player 1
+            // Player 1's board
             timeline.currentState.board[1][0] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 50 };
 
-            // 1. Prefix Extension test:
-            // Issue Move 1: [1][0] to [1][1]
+            // 1. Prefix extension. Move 1: [1][0] -> [1][1]
             const action1 = {
                 path: [
                     { row: 1, col: 0 },
@@ -321,11 +318,11 @@ describe('Dominion Gameplay Testing Suite', () => {
             expect(moveObj.path).toHaveLength(2);
             expect(moveObj.progress).toBe(0);
 
-            // Tick time once, so progress becomes 1
+            // One tick, progress = 1
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             expect(moveObj.progress).toBe(1);
 
-            // Issue Prefix Extension: [1][0] -> [1][1] -> [1][2]
+            // Extend: [1][0] -> [1][1] -> [1][2]
             const actionPrefixExtension = {
                 path: [
                     { row: 1, col: 0 },
@@ -336,14 +333,13 @@ describe('Dominion Gameplay Testing Suite', () => {
             };
             processMove(1, actionPrefixExtension, 'timeline-alpha', game);
 
-            // Verify path is updated, but progress and army are NOT reset/returned!
+            // Path updated, progress and army NOT reset
             expect(timeline.currentState.moves).toHaveLength(1);
             expect(moveObj.path).toHaveLength(3);
-            expect(moveObj.progress).toBe(1); // Crucial: progress was NOT reset to 0!
-            expect(timeline.currentState.board[1][0].army).toBe(1); // Crucial: troops not returned!
+            expect(moveObj.progress).toBe(1); // the important bit, not reset
+            expect(timeline.currentState.board[1][0].army).toBe(1); // troops not sent back
 
-            // 2. Destination Extension test:
-            // Issue Destination Extension from the final destination [1][2] to [1][3]
+            // 2. Destination extension, from [1][2] on to [1][3]
             const actionDestExtension = {
                 path: [
                     { row: 1, col: 2 },
@@ -353,19 +349,18 @@ describe('Dominion Gameplay Testing Suite', () => {
             };
             processMove(1, actionDestExtension, 'timeline-alpha', game);
 
-            // Verify path has been appended, progress remains 1
+            // Appended, progress still 1
             expect(timeline.currentState.moves).toHaveLength(1);
             expect(moveObj.path).toHaveLength(4);
             expect(moveObj.path[3]).toEqual({ row: 1, col: 3 });
-            expect(moveObj.progress).toBe(1); // Crucial: progress not reset!
+            expect(moveObj.progress).toBe(1); // still not reset
         });
 
         test('soldier accumulation ticks operate normally based on step count', () => {
-            // General accumulates 1 soldier every 4 ticks
-            // Land (Empty) accumulates 1 soldier every 20 ticks
+            // General +1 every 4 ticks, empty land +1 every 20
             timeline.currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 10 };
             
-            // Advance game ticks
+            // Tick tick
             for (let i = 0; i < 20; i++) {
                 runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             }
@@ -422,7 +417,7 @@ describe('Dominion Gameplay Testing Suite', () => {
         });
 
         test('armies can attack and conquer neutral cities if they have a larger army', () => {
-            // Player 1 moves from [0][0] to [0][1] (city with 10 troops)
+            // P1 hits the city at [0][1] (10 troops)
             const action = {
                 path: [
                     { row: 0, col: 0 },
@@ -432,12 +427,11 @@ describe('Dominion Gameplay Testing Suite', () => {
             };
             processMove(1, action, 'timeline-alpha', game);
 
-            // Tick game loop to execute the move (MOVE_TICKS = 2)
+            // Run the move (MOVE_TICKS = 2)
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
 
-            // City should now be owned by Player 1.
-            // Remaining army = 49 (attacker) - 10 (neutral) = 39.
+            // P1 owns the city, 49 - 10 = 39 left.
             expect(timeline.currentState.board[0][1].ownerId).toBe(1);
             expect(timeline.currentState.board[0][1].army).toBe(39);
         });
@@ -459,7 +453,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
 
-            // Player 1 conquers the tile. Remaining army = 49 - 10 = 39.
+            // P1 takes it, 49 - 10 = 39.
             expect(timeline.currentState.board[0][1].ownerId).toBe(1);
             expect(timeline.currentState.board[0][1].army).toBe(39);
         });
@@ -496,15 +490,11 @@ describe('Dominion Gameplay Testing Suite', () => {
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
 
-            // Winner is Player 1 (99 armies > 39 armies)
-            // Remaining army is 99 - 39 = 60.
-            // Arrives at [0][1] which has Player 2's 1 left-behind army.
-            // Attacks and captures [0][1] with 60 - 1 = 59.
+            // P1 wins 99 vs 39, 60 left. Hits P2's leftover 1 on [0][1] and takes it with 59.
             expect(timeline.currentState.board[0][1].ownerId).toBe(1);
             expect(timeline.currentState.board[0][1].army).toBe(59);
 
-            // Player 2's move was completely wiped out.
-            // Player 1 left 1 army behind at [0][0].
+            // P2's move is gone, P1 left 1 behind at [0][0].
             expect(timeline.currentState.board[0][0].ownerId).toBe(1);
             expect(timeline.currentState.board[0][0].army).toBe(1);
 
@@ -544,12 +534,11 @@ describe('Dominion Gameplay Testing Suite', () => {
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
 
-            // Equal sizes (49 vs 49) results in total wipeout of both moving armies.
-            // Player 1 left 1 army behind at [0][0].
+            // 49 vs 49, both wiped. P1 left 1 behind at [0][0].
             expect(timeline.currentState.board[0][0].ownerId).toBe(1);
             expect(timeline.currentState.board[0][0].army).toBe(1);
 
-            // Player 2 left 1 army behind at [0][1].
+            // P2 left 1 at [0][1].
             expect(timeline.currentState.board[0][1].ownerId).toBe(2);
             expect(timeline.currentState.board[0][1].army).toBe(1);
 
@@ -562,8 +551,8 @@ describe('Dominion Gameplay Testing Suite', () => {
             timeline.currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 5 };
             timeline.currentState.board[0][2] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 5 };
 
-            // Player 1 General is at [0][0] with 50 troops. Player 2 General at [5][5] has 30 troops.
-            // Let's teleport Player 1's army right next to Player 2's General and attack.
+            // P1 general [0][0] with 50, P2 general [5][5] with 30.
+            // Teleport P1's army next door and go.
             timeline.currentState.board[5][4] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 45 };
 
             const action = {
@@ -579,11 +568,11 @@ describe('Dominion Gameplay Testing Suite', () => {
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
 
-            // Player 2 General at [5][5] is conquered. Remaining army = 44 - 30 = 14.
+            // P2's general falls, 44 - 30 = 14.
             expect(timeline.currentState.board[5][5].ownerId).toBe(1);
             expect(timeline.currentState.board[5][5].army).toBe(14);
 
-            // All Player 2 territory should be inherited by Player 1.
+            // P1 inherits all of P2's land.
             expect(timeline.currentState.board[0][1].ownerId).toBe(1);
             expect(timeline.currentState.board[0][2].ownerId).toBe(1);
         });
@@ -603,7 +592,7 @@ describe('Dominion Gameplay Testing Suite', () => {
                 Array(cols).fill(null).map(() => ({ type: TILE_TYPE.EMPTY, ownerId: 0, army: 0 }))
             );
 
-            // Player 1 General at [0][0] with 1000 soldiers for time manipulation actions
+            // 1000 on P1's general so we can afford the time stuff
             board[0][0] = { type: TILE_TYPE.GENERAL, ownerId: 1, army: 1000 };
             board[5][5] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 100 };
 
@@ -642,19 +631,18 @@ describe('Dominion Gameplay Testing Suite', () => {
             const newTimelineId = activeTimelines.find(id => id !== 'timeline-alpha');
             expect(newTimelineId).toContain('timeline-');
 
-            // Verify parent-child tracking
+            // Parent/child links
             const childTimeline = game.multiverse[newTimelineId];
             expect(childTimeline.parentId).toBe('timeline-alpha');
             expect(childTimeline.splitStep).toBe(0);
 
-            // Verify cost deduction. Base SPLIT_BASE is 250.
-            // 1000 - 250 = 750 remaining in both timelines
+            // SPLIT_BASE is 250, so 750 left in both
             expect(timeline.currentState.board[0][0].army).toBe(750);
             expect(childTimeline.currentState.board[0][0].army).toBe(750);
         });
 
         test('freezeTimeline pauses timeline steps and freezes movements', () => {
-            // Freeze timeline first! Cost calculation is dynamic (approx 15 * 1.07^(10/5) = 17)
+            // Freeze first, ~15 * 1.07^(10/5) = 17
             freezeTimeline(1, 'timeline-alpha', game, 10, 17);
 
             expect(timeline.isFrozen).toBe(true);
@@ -662,7 +650,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             // 1000 - 17 = 983 remaining
             expect(timeline.currentState.board[0][0].army).toBe(983);
 
-            // Now process the move with remaining troops
+            // Move with what's left
             const action = {
                 path: [
                     { row: 0, col: 0 },
@@ -673,14 +661,14 @@ describe('Dominion Gameplay Testing Suite', () => {
             processMove(1, action, 'timeline-alpha', game);
             expect(timeline.currentState.moves).toHaveLength(1);
 
-            // Advancing the game loop does not process single tick logic
+            // Frozen, so the loop skips tick logic
             updateTimeline(timeline, 'timeline-alpha', game);
-            expect(timeline.currentState.gameStep).toBe(1); // step increments but logic doesn't run
-            expect(timeline.currentState.moves[0].progress).toBe(0); // movement progress did not increase
+            expect(timeline.currentState.gameStep).toBe(1); // step goes up, nothing else
+            expect(timeline.currentState.moves[0].progress).toBe(0); // didn't move
         });
 
         test('overclockTimeline accelerates single-tick logic executions', () => {
-            // Overclock timeline first! Cost calculation: approx 20 * 1.08^2 = 23
+            // Overclock first, ~20 * 1.08^2 = 23
             overclockTimeline(1, 'timeline-alpha', game, 10, 23);
 
             expect(timeline.speedMultiplier).toBe(2.0);
@@ -688,7 +676,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             // 1000 - 23 = 977 remaining
             expect(timeline.currentState.board[0][0].army).toBe(977);
 
-            // Now process a move with length 3 path to allow step progression check
+            // 3-long path so we can see it step
             const action = {
                 path: [
                     { row: 0, col: 0 },
@@ -699,19 +687,18 @@ describe('Dominion Gameplay Testing Suite', () => {
             };
             processMove(1, action, 'timeline-alpha', game);
 
-            // Single gameLoop call now runs two ticks for overclocked timeline
+            // Overclocked, one gameLoop = two ticks
             gameLoop(game);
 
-            // Game step increases by 2.
+            // +2 steps
             expect(timeline.currentState.gameStep).toBe(2);
-            // In 2 ticks, the army completes its first step:
-            // pathIndex is advanced to 1, and progress is reset to 0
+            // 2 ticks = one step done, pathIndex 1, progress back to 0
             expect(timeline.currentState.moves[0].pathIndex).toBe(1);
             expect(timeline.currentState.moves[0].progress).toBe(0);
         });
 
         test('openPortal registers portals and facilitates inter-timeline travel', () => {
-            // Split timeline to create a second universe
+            // Split so there's somewhere to go
             splitTimeline(1, 'timeline-alpha', game);
             const activeTimelines = Object.keys(game.multiverse);
             const childTimelineId = activeTimelines.find(id => id !== 'timeline-alpha');
@@ -719,14 +706,14 @@ describe('Dominion Gameplay Testing Suite', () => {
             // Open portal at [0][1]. Cost approx 40 * 1.06^(10/5) = 44
             openPortal(1, 'timeline-alpha', { row: 0, col: 1 }, game, 10, 44);
 
-            // Expect portals to be set up bidirectionally in game.portals
+            // Portals go both ways
             expect(game.portals).toHaveLength(2);
             
             const portalFromAlpha = game.portals.find(p => p.fromTimelineId === 'timeline-alpha');
             expect(portalFromAlpha.toTimelineId).toBe(childTimelineId);
             expect(portalFromAlpha.coords).toEqual({ row: 0, col: 1 });
 
-            // Issue movement in timeline-alpha that goes into the portal
+            // Walk into the portal on alpha
             const action = {
                 path: [
                     { row: 0, col: 0 },
@@ -740,8 +727,7 @@ describe('Dominion Gameplay Testing Suite', () => {
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
             runSingleTickLogic(timeline.currentState, 'timeline-alpha', game);
 
-            // The army should have hopped! It should be removed from timeline-alpha moves queue
-            // and added to the destination timeline moves queue emerging at a valid adjacent tile.
+            // Hopped: off alpha's moves, onto the other timeline's, popping out next to the portal.
             expect(timeline.currentState.moves).toHaveLength(0);
 
             const destTimeline = game.multiverse[childTimelineId];
@@ -762,16 +748,15 @@ describe('Dominion Gameplay Testing Suite', () => {
             anchorTimeline(1, 'timeline-alpha', game);
 
             expect(timeline.anchorStep).toBe(50);
-            expect(timeline.currentState.board[0][0].army).toBe(800); // 1000 - ANCHOR cost (200)
+            expect(timeline.currentState.board[0][0].army).toBe(800); // anchor costs 200
         });
 
         test('rollbackTimeline rewinds game states using keyframes and replaying moves', () => {
-            // Save starting state keyframe at step 0
-            // Advance steps, create a keyframe at step 10
+            // Keyframes at step 0 and 10
             timeline.currentState.gameStep = 10;
             timeline.keyframes.push({ step: 10, gameState: JSON.parse(JSON.stringify(timeline.currentState)) });
 
-            // Add a move action recorded in timeline actions at step 12
+            // Move action at step 12
             timeline.currentState.gameStep = 15;
             timeline.currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 50 };
             timeline.actions.push({
@@ -787,9 +772,9 @@ describe('Dominion Gameplay Testing Suite', () => {
             // Revert timeline back to step 10
             rollbackTimeline(1, 'timeline-alpha', 10, game);
 
-            // Current state step should be reverted to 10
+            // Back at 10
             expect(timeline.currentState.gameStep).toBe(10);
-            // Action taken at step 12 should be erased
+            // Step 12's action is gone
             expect(timeline.currentState.board[0][1].army).toBe(0);
             expect(timeline.actions).toHaveLength(0);
         });
@@ -837,7 +822,7 @@ describe('Dominion Gameplay Testing Suite', () => {
         });
 
         test('unravelling timeline: child timeline unravels if parent is rolled back past split step', () => {
-            // Set parent timeline steps to 20, split child timeline
+            // Parent at 20, split off a child
             timeline.currentState.gameStep = 20;
             timeline.keyframes.push({ step: 20, gameState: JSON.parse(JSON.stringify(timeline.currentState)) });
 
@@ -848,22 +833,21 @@ describe('Dominion Gameplay Testing Suite', () => {
 
             expect(childTimeline.splitStep).toBe(20);
 
-            // Rollback parent timeline to step 10 (before split)
+            // Roll parent back to 10, before the split
             rollbackTimeline(1, 'timeline-alpha', 0, game);
 
-            // Trigger paradox handler to detect the parent split rollback
+            // Paradox handler should notice
             paradoxHandler(game);
 
-            // Child timeline should now be flagged as unravelling
+            // Child's unravelling
             expect(childTimeline.isUnravelling).toBe(true);
             expect(childTimeline.unravelCenter).toBeDefined();
 
-            // Run paradoxHandler again to progress unravelling and erase tiles
+            // Again, so it eats some tiles
             paradoxHandler(game);
             expect(childTimeline.unravelRadius).toBe(1);
             
-            // Center of unravelling is General coordinate (0,0)
-            // It should erase the general tile
+            // Unravel starts at the general (0,0), so that's gone
             expect(childTimeline.currentState.board[0][0].type).toBe(TILE_TYPE.ERASED);
             expect(childTimeline.currentState.board[0][0].army).toBe(0);
         });
@@ -890,35 +874,35 @@ describe('Dominion Gameplay Testing Suite', () => {
             // 3. Rollback timeline-alpha past timeline-beta's splitStep (10)
             rollbackTimeline(1, 'timeline-alpha', 0, game);
 
-            // 4. Run paradoxHandler to trigger unravelling of timeline-beta
+            // 4. beta starts unravelling
             paradoxHandler(game);
             expect(betaTimeline.isUnravelling).toBe(true);
 
-            // 5. Progress paradoxHandler until timeline-beta is completely erased/deleted
+            // 5. Keep going till beta's gone
             for (let i = 0; i < 15; i++) {
                 paradoxHandler(game);
             }
 
-            // 6. Verify timeline-beta is deleted
+            // 6. beta's deleted
             expect(game.multiverse[betaId]).toBeUndefined();
 
-            // 7. Verify timeline-gamma's parentId has been updated to grandparent (timeline-alpha)!
+            // 7. gamma got reparented to alpha
             expect(gammaTimeline.parentId).toBe('timeline-alpha');
         });
 
         test('causality violation: units and territory erased if hopped-from portal history is undone', () => {
-            // Split timeline to create universe-beta
+            // Split to make beta
             splitTimeline(1, 'timeline-alpha', game);
             const activeTimelines = Object.keys(game.multiverse);
             const childTimelineId = activeTimelines.find(id => id !== 'timeline-alpha');
             const childTimeline = game.multiverse[childTimelineId];
 
-            // Set parent steps to 10 and record keyframe, then advance to 20
+            // Parent keyframe at 10, then on to 20
             timeline.currentState.gameStep = 10;
             timeline.keyframes.push({ step: 10, gameState: JSON.parse(JSON.stringify(timeline.currentState)) });
             timeline.currentState.gameStep = 20;
 
-            // Set up a hopped unit inside child timeline with causality pointing to timeline-alpha at step 15
+            // Hopped unit in the child, causality says alpha step 15
             childTimeline.currentState.board[3][3] = {
                 type: TILE_TYPE.EMPTY,
                 ownerId: 1,
@@ -926,17 +910,17 @@ describe('Dominion Gameplay Testing Suite', () => {
                 causalityTag: { originTimelineId: 'timeline-alpha', originStep: 15 }
             };
 
-            // Run paradox handler - no paradox yet as timeline-alpha is still at step 20 (>= 15)
+            // No paradox yet, alpha's at 20 (>= 15)
             paradoxHandler(game);
             expect(childTimeline.currentState.board[3][3].army).toBe(40);
 
-            // Roll back parent to step 10 (erasing step 15 history)
+            // Roll alpha back to 10, step 15 never happened
             rollbackTimeline(1, 'timeline-alpha', 10, game);
 
-            // Trigger paradox handler
+            // Paradox handler
             paradoxHandler(game);
 
-            // Hopped unit should be erased and territory neutralized
+            // Unit's gone, tile neutral
             const neutralizedTile = childTimeline.currentState.board[3][3];
             expect(neutralizedTile.army).toBe(0);
             expect(neutralizedTile.ownerId).toBe(0);

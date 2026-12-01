@@ -32,7 +32,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
             expect(path).toBeDefined();
             expect(path).not.toBeNull();
 
-            // The path must route down to the pass at row 3 and back up
+            // Has to go down through the gap at row 3 and back up
             expect(path[1]).toEqual({ row: 1, col: 0 });
             expect(path[2]).toEqual({ row: 2, col: 0 });
             expect(path[3]).toEqual({ row: 3, col: 0 }); // pass row
@@ -77,14 +77,14 @@ describe('Dominion Multi-Agent AI Suite', () => {
             };
             const context = { TILE_TYPE, BOARD_ROWS, BOARD_COLS, findGeneral: () => null };
 
-            // Take 10 turns to let token income accumulate towards the cap
+            // 10 turns of income
             for (let i = 0; i < 15; i++) {
                 ai.takeTurn(game, context);
             }
 
             const agentSet = ai.boardAgents.get('timeline-alpha');
             expect(agentSet).toBeDefined();
-            // Tokens should be capped at 50
+            // capped at 50
             expect(agentSet.tokens.offensive).toBeLessThanOrEqual(50);
             expect(agentSet.tokens.defensive).toBeLessThanOrEqual(50);
         });
@@ -112,9 +112,9 @@ describe('Dominion Multi-Agent AI Suite', () => {
             const easySet = aiEasy.boardAgents.get('timeline-alpha');
             const hardSet = aiHard.boardAgents.get('timeline-alpha');
 
-            // Easy reallocates 50% of its fallibility tokens (15 -> 15 - 7 = 8)
+            // Easy moves 50% of fallibility tokens (15 -> 8)
             expect(easySet.tokens.fallibility).toBe(8);
-            // Hard reallocates 0% of its fallibility tokens (15 -> 15)
+            // Hard moves none (15 -> 15)
             expect(hardSet.tokens.fallibility).toBe(15);
         });
     });
@@ -165,86 +165,85 @@ describe('Dominion Multi-Agent AI Suite', () => {
         test('Offensive Agent successfully bids and triggers moves to capture enemy target', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI General at [0][0] with troops, and a Player tile adjacent at [0][1]
+            // AI general [0][0], player tile next door at [0][1]
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 5 };
 
             ai.takeTurn(game, context);
 
-            // Offensive Agent should outbid and call processMove!
+            // Offensive should win the bid and move
             expect(processMoveCalled).toBe(true);
         });
 
         test('Defensive Agent outbids Offensive Agent when AI General is under immediate threat', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI General at [0][0] with 50 troops, an adjacent high army AI tile at [1][0] with 100 troops,
-            // and an adjacent enemy player tile at [0][1] with 200 troops (immediate high threat!).
+            // AI general [0][0] with 50, AI tile [1][0] with 100, enemy [0][1] with 200 (big threat).
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             game.multiverse['timeline-alpha'].currentState.board[1][0] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 100 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 200 };
 
             ai.takeTurn(game, context);
 
-            // Defensive Agent should trigger processMove to reinforce General from [1][0]
+            // Defensive reinforces the general from [1][0]
             expect(processMoveCalled).toBe(true);
         });
 
         test('Cooperative Agent requests SPLIT and Management Agent executes it when General has excess army', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // AI General has 500 troops (excess safe reserve > 300)
+            // 500 on the general, way over 300
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 500 };
 
             ai.takeTurn(game, context);
 
-            // Management Agent arbitrates and triggers splitTimeline
+            // Management picks split
             expect(splitTimelineCalled).toBe(true);
         });
 
         test('Management Agent automatically rolls back a timeline if the AI General is lost', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up keyframe list so a rollback is possible, but do not place the AI General (meaning General is lost)
+            // Keyframes so rollback works, and no AI general (it's lost)
             game.multiverse['timeline-alpha'].keyframes.push({ step: 10, gameState: game.multiverse['timeline-alpha'].currentState });
 
             ai.takeTurn(game, context);
 
-            // Management Agent triggers rollbackTimeline to save the General
+            // Management rolls back to save it
             expect(rollbackTimelineCalled).toBe(true);
         });
 
         test('Offensive Agent does not bid from small non-General tiles under aggregation threshold (army < 10)', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI non-General at [0][0] with 5 troops (under 10 threshold), a neutral City adjacent at [0][1], and blocker mountain at [1][0]
+            // AI tile [0][0] with 5 (under 10), neutral city at [0][1], mountain at [1][0]
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 5 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.CITY, ownerId: 0, army: 1 };
             game.multiverse['timeline-alpha'].currentState.board[1][0] = { type: TILE_TYPE.MOUNTAIN, ownerId: 0, army: 0 };
 
             ai.takeTurn(game, context);
 
-            // Offensive Agent should NOT call processMove because the tile is under the aggregation threshold!
+            // Too small to attack from, no move
             expect(processMoveCalled).toBe(false);
         });
 
         test('Territory Agent successfully expands into adjacent empty neutral tiles', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI tile at [0][0] with 5 troops, and empty neutral tile at [0][1]
+            // AI tile [0][0] with 5, empty neutral at [0][1]
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 5 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 0, army: 0 };
 
             ai.takeTurn(game, context);
 
-            // Territory Agent should trigger processMove to expand
+            // Territory expands
             expect(processMoveCalled).toBe(true);
         });
 
         test('Fallibility pacing wait blocks non-defensive actions but allows defensive reinforcements', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI tile at [0][0] with 5 troops, and empty neutral tile at [0][1]
+            // AI tile [0][0] with 5, empty neutral at [0][1]
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 5 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 0, army: 0 };
 
@@ -252,18 +251,18 @@ describe('Dominion Multi-Agent AI Suite', () => {
             const agentSet = ai.boardAgents.get('timeline-alpha');
             agentSet.planningWaitTicks = 5;
 
-            // Run a tick - the expansion move should be blocked!
+            // Expansion blocked by the wait
             processMoveCalled = false;
             ai.takeTurn(game, context);
             expect(processMoveCalled).toBe(false);
             expect(agentSet.planningWaitTicks).toBe(4);
 
-            // Now, simulate a threatened General adjacent to an enemy
+            // Now a threatened general
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             game.multiverse['timeline-alpha'].currentState.board[1][0] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 100 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 200 };
 
-            // Run a tick - defensive reinforcement should STILL be triggered despite the planning wait!
+            // Defense still goes through, wait or not
             ai.takeTurn(game, context);
             expect(processMoveCalled).toBe(true);
         });
@@ -271,11 +270,11 @@ describe('Dominion Multi-Agent AI Suite', () => {
         test('AI obeys maxMovingArmies limit and skips offensive/observatory/territory move evaluations when limit is reached', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI tile at [0][0] and adjacent empty neutral tile at [0][1] for expansion
+            // AI tile [0][0], empty neutral [0][1]
             game.multiverse['timeline-alpha'].currentState.board[0][0] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 5 };
             game.multiverse['timeline-alpha'].currentState.board[0][1] = { type: TILE_TYPE.EMPTY, ownerId: 0, army: 0 };
 
-            // Simulate active moves meeting the limit of 3
+            // Already at the 3-move limit
             game.settings = { maxMovingArmies: 3 };
             game.multiverse['timeline-alpha'].currentState.moves = [
                 { ownerId: 2, path: [] },
@@ -285,7 +284,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
 
             ai.takeTurn(game, context);
 
-            // Territory Agent expansion should be blocked/skipped because limit is reached
+            // So no expansion
             expect(processMoveCalled).toBe(false);
         });
     });
@@ -311,13 +310,13 @@ describe('Dominion Multi-Agent AI Suite', () => {
             game.players['socket-1'] = { id: 1, name: 'Player 1', color: '#FFF', isReady: true };
 
             server.setGame(game);
-            // Call resetGameToLobby directly
+            // straight to resetGameToLobby
             const resetGame = server.getGame();
             expect(resetGame.gameState).toBe('RUNNING'); // starts running
 
             server.resetGameToLobby(resetGame);
             expect(resetGame.gameState).toBe('LOBBY');
-            // Settings should be retained
+            // settings kept
             expect(resetGame.settings.fogOfWar).toBe(false);
         });
     });
@@ -382,9 +381,9 @@ describe('Dominion Multi-Agent AI Suite', () => {
 
             // Chebyshev distance within 3
             expect(agentSet.isWithinAttentionRadius(2, 2, 3)).toBe(true);
-            expect(agentSet.isWithinAttentionRadius(5, 5, 3)).toBe(true); // Chebyshev distance: Math.max(3, 3) = 3
-            expect(agentSet.isWithinAttentionRadius(2, 5, 3)).toBe(true); // Chebyshev distance: Math.max(0, 3) = 3
-            expect(agentSet.isWithinAttentionRadius(0, 0, 3)).toBe(true); // Chebyshev distance: Math.max(2, 2) = 2
+            expect(agentSet.isWithinAttentionRadius(5, 5, 3)).toBe(true); // max(3, 3) = 3
+            expect(agentSet.isWithinAttentionRadius(2, 5, 3)).toBe(true); // max(0, 3) = 3
+            expect(agentSet.isWithinAttentionRadius(0, 0, 3)).toBe(true); // max(2, 2) = 2
 
             // Chebyshev distance outside 3
             expect(agentSet.isWithinAttentionRadius(2, 6, 3)).toBe(false); // dx=0, dy=4 -> 4 > 3
@@ -396,7 +395,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
             // AI General at 1,1
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             
-            // A high-army tile at 0,5 (which is outside radius 3 from 1,1 - Chebyshev dist: Max(1, 4) = 4)
+            // Big tile at 0,5, outside radius 3 from 1,1 (dist 4)
             game.multiverse['timeline-alpha'].currentState.board[0][5] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 50 };
             // Adjacent enemy tile at 0,4
             game.multiverse['timeline-alpha'].currentState.board[0][4] = { type: TILE_TYPE.EMPTY, ownerId: 1, army: 5 };
@@ -404,10 +403,10 @@ describe('Dominion Multi-Agent AI Suite', () => {
             ai.takeTurn(game, context);
             const agentSet = ai.boardAgents.get('timeline-alpha');
 
-            // Evaluate offensive directly
+            // offensive only
             const offensiveAction = agentSet.evaluateOffensive(game.multiverse['timeline-alpha'].currentState, 2, context, game);
             
-            // Starting tile of offensive action should not be [0][5] even though it is very strong, because it is outside the attention radius!
+            // Not from [0][5], strong but out of view
             if (offensiveAction) {
                 expect(offensiveAction.action.path[0]).not.toEqual({ row: 0, col: 5 });
             }
@@ -427,14 +426,14 @@ describe('Dominion Multi-Agent AI Suite', () => {
             expect(agentSet.focalPoint).toEqual({ row: 1, col: 1 });
             expect(agentSet.focalShiftTicks).toBe(4);
 
-            // Tick down the shift ticks
+            // run out focalShiftTicks
             for (let i = 0; i < 4; i++) {
                 agentSet.runTick(game, context);
             }
 
-            // Focal point should shift since focalShiftTicks reaches 0
+            // so it shifts
             expect(agentSet.focalShiftTicks).toBe(5);
-            // It should have shifted either to the General (1,1) or the border tile (4,4)
+            // to the general (1,1) or the border tile (4,4)
             expect(agentSet.focalPoint).toBeDefined();
             expect(agentSet.focalPoint).not.toBeNull();
         });
@@ -442,7 +441,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
         test('player conversion to AI is driven by AIParticipant turns successfully', () => {
             const player = { id: 1, name: 'Player 1', color: '#FFF', isReady: true, isAI: false };
             
-            // Simulating retirement on the player object
+            // retire them
             player.isAI = true;
             player.name = `AI (Retired ${player.name})`;
             player.aiInstance = new AIParticipant(player.id, player.name, player.color, 'MEDIUM');
@@ -451,7 +450,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
             expect(player.name).toBe('AI (Retired Player 1)');
             expect(player.aiInstance).toBeInstanceOf(AIParticipant);
 
-            // Verify they can take turns successfully
+            // still takes turns fine
             // General at 1,1
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 1, army: 10 };
             player.aiInstance.takeTurn(game, context);
@@ -513,10 +512,10 @@ describe('Dominion Multi-Agent AI Suite', () => {
         test('Cooperative GATHER reinforcing works when General reserves are low', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
             
-            // Set up AI General with low troops (50 < 300 limit)
+            // Weak general (50 < 300)
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             
-            // Set up a large non-General AI tile at [4][4] with 100 troops
+            // Big AI tile at [4][4] with 100
             game.multiverse['timeline-alpha'].currentState.board[4][4] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 100 };
 
             ai.takeTurn(game, context);
@@ -536,7 +535,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
             // AI General spawned at top-left [1][1]
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             
-            // Unrevealed visibility scan (Fog of War)
+            // Fog scan
             const vis = game.visibility[2]['timeline-alpha'];
             vis[1][1] = true;
             vis[1][2] = true;
@@ -547,13 +546,13 @@ describe('Dominion Multi-Agent AI Suite', () => {
 
             const scoutAction = agentSet.evaluateScouting(game.multiverse['timeline-alpha'].currentState, 2, game, context);
             expect(scoutAction).toBeDefined();
-            expect(scoutAction.utility).toBe(0.70); // Elevated scouting utility in seek mode
+            expect(scoutAction.utility).toBe(0.70); // seek mode bumps scouting
         });
 
         test('Offensive Alpha Strike triggers coordinated march when numeric advantage is held', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
             
-            // AI General at [1][1] with 200 troops (decisive advantage > 1.25 * enemy, > 150 threshold)
+            // AI general [1][1] with 200, way ahead (> 1.25x enemy, > 150)
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 200 };
             
             // Enemy General at [4][4] with 50 troops (visible)
@@ -564,7 +563,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
 
             const offensiveAction = agentSet.evaluateOffensive(game.multiverse['timeline-alpha'].currentState, 2, context, game);
             expect(offensiveAction).toBeDefined();
-            expect(offensiveAction.utility).toBe(0.98); // Coordinated march utility
+            expect(offensiveAction.utility).toBe(0.98); // alpha strike
             expect(offensiveAction.action.path[0]).toEqual({ row: 1, col: 1 });
             expect(offensiveAction.action.path[offensiveAction.action.path.length - 1]).toEqual({ row: 4, col: 4 });
         });
@@ -572,7 +571,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
         test('Dynamic Gather Bounding, Split Moves, and reserves defense bounds', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
 
-            // Set up AI General with high troops (150 > 100 threshold), so gather should NOT trigger
+            // Healthy general (150 > 100), no gather
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 150 };
             game.multiverse['timeline-alpha'].currentState.board[4][4] = { type: TILE_TYPE.EMPTY, ownerId: 2, army: 100 };
 
@@ -580,15 +579,15 @@ describe('Dominion Multi-Agent AI Suite', () => {
             const agentSet = ai.boardAgents.get('timeline-alpha');
 
             let coopRequest = agentSet.evaluateCooperative(game.multiverse['timeline-alpha'].currentState, 2, game, context);
-            // Since reserves are healthy, it should return SPLIT instead of GATHER due to single timeline
+            // So SPLIT instead, only one timeline
             expect(coopRequest.type).toBe('SPLIT');
 
-            // Tweak General to 50 (below 100 threat threshold)
+            // Drop the general to 50 (under 100)
             game.multiverse['timeline-alpha'].currentState.board[1][1].army = 50;
 
             coopRequest = agentSet.evaluateCooperative(game.multiverse['timeline-alpha'].currentState, 2, game, context);
             expect(coopRequest.type).toBe('GATHER');
-            expect(coopRequest.action.isSplit).toBe(true); // Split gathers to leave reserves!
+            expect(coopRequest.action.isSplit).toBe(true); // split gather leaves some behind
         });
 
         test('Active gather duplicate check block duplicate spamming', () => {
@@ -601,7 +600,7 @@ describe('Dominion Multi-Agent AI Suite', () => {
             ai.takeTurn(game, context);
             const agentSet = ai.boardAgents.get('timeline-alpha');
 
-            // Mock an active move currently pathing towards the General
+            // Fake a move already heading to the general
             game.multiverse['timeline-alpha'].currentState.moves = [{
                 ownerId: 2,
                 army: 50,
@@ -611,18 +610,18 @@ describe('Dominion Multi-Agent AI Suite', () => {
             }];
 
             const coopRequest = agentSet.evaluateCooperative(game.multiverse['timeline-alpha'].currentState, 2, game, context);
-            // Since a gather is already active, it should block duplicate spams by returning null
+            // Already gathering, so null (no spam)
             expect(coopRequest).toBeNull();
         });
 
         test('Rollback request cooldown limits rollback spams', () => {
             const ai = new AIParticipant(2, 'AI Opponent', '#7B2CBF', 'HARD');
             
-            // Set up AI General initially and timeline anchor step
+            // AI general + anchor step
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.GENERAL, ownerId: 2, army: 50 };
             game.multiverse['timeline-alpha'].anchorStep = 0;
             
-            // Initialize extra keyframes to timeline-alpha to satisfy length > 1 constraint
+            // Extra keyframes, needs length > 1
             game.multiverse['timeline-alpha'].keyframes = [
                 { step: 0, gameState: game.multiverse['timeline-alpha'].currentState },
                 { step: 10, gameState: game.multiverse['timeline-alpha'].currentState }
@@ -631,19 +630,19 @@ describe('Dominion Multi-Agent AI Suite', () => {
             ai.takeTurn(game, context);
             const agentSet = ai.boardAgents.get('timeline-alpha');
 
-            // Force dead general now
+            // Kill the general
             game.multiverse['timeline-alpha'].currentState.board[1][1] = { type: TILE_TYPE.EMPTY, ownerId: 0, army: 0 };
             
-            // Initial lost general returns rollback
+            // First time, rollback
             let defensiveAction = agentSet.evaluateDefensive(game.multiverse['timeline-alpha'].currentState, 2, context, game.multiverse['timeline-alpha']);
             expect(defensiveAction).toBeDefined();
             expect(defensiveAction).not.toBeNull();
             expect(defensiveAction.type).toBe('REQUEST_ROLLBACK');
 
-            // Set cooldown
+            // cooldown on
             agentSet.rollbackCooldownTicks = 15;
 
-            // Rollback request should now be suppressed under active cooldown
+            // no rollback while cooling down
             defensiveAction = agentSet.evaluateDefensive(game.multiverse['timeline-alpha'].currentState, 2, context, game.multiverse['timeline-alpha']);
             expect(defensiveAction).toBeNull();
         });
