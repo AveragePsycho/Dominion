@@ -10,8 +10,8 @@ $user   = "root";
 $pass   = "";
 
 // Where the Node game server is running. The Play buttons send players here.
-// On your own computer this is http://localhost:3000. When classmates play
-// through a Cloudflare quick tunnel, paste the game tunnel's address here
-// instead, for example "https://example-words-here.trycloudflare.com"
+// With "php -S" this is http://localhost:3000. When Apache passes the game
+// through (web/apache-game-proxy.conf), set it to "/play" so the game opens
+// on the same address as the site, including through a tunnel
 // (see "Hosting a class demo" in web/README.md).
 $gameUrl = "http://localhost:3000";
