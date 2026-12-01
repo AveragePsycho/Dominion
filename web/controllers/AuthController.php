@@ -1,9 +1,8 @@
 <?php
-// Signing up, logging in and logging out.
-// authenticate() and logout() follow the demo's AuthController almost line for line.
+// Signup, login, logout. Mostly the demo's AuthController.
 class AuthController
 {
-    // The site's front page: members go to their dashboard, everyone else to the game list.
+    // Front page: members get the dashboard, guests get the game list.
     public function home()
     {
         if (Auth::check()) {
@@ -34,8 +33,7 @@ class AuthController
             redirect('dashboard');
         }
 
-        // One message for a wrong username AND a wrong password,
-        // so nobody can find out which usernames exist.
+        // Same message for bad username and bad password, no fishing for usernames.
         $_SESSION['error'] = "Invalid username or password.";
         redirect('login');
     }
@@ -59,12 +57,11 @@ class AuthController
 
         $userModel = new User();
 
-        // Check the form. The first problem found is shown on the register page.
+        // First problem found wins.
         $error = '';
         if (strlen($username) < 3 || strlen($username) > 20) {
             $error = "Username must be 3 to 20 characters.";
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            // filter_var is PHP's built-in check that text looks like an email address.
             $error = "Enter a valid email address.";
         } elseif (strlen($password) < 8) {
             $error = "Password must be at least 8 characters.";
@@ -87,14 +84,13 @@ class AuthController
 
         $id = $userModel->create($username, $email, $password, $displayName);
 
-        // Log the new member straight in.
+        // Straight in, no second login.
         Auth::login($userModel->findById($id));
         $_SESSION['success'] = "Account created. Welcome to Dominion!";
         redirect('dashboard');
     }
 
-    // Logout is a POST form with a CSRF token (an upgrade from the lecture),
-    // so another website can't log you out with a simple link.
+    // POST + CSRF so some random link can't log you out.
     public function logout()
     {
         Auth::logout();

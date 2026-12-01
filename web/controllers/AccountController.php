@@ -1,6 +1,5 @@
 <?php
-// A member managing their own account: the Read, Update and Delete parts of Member CRUD.
-// (Create is signing up, in AuthController.)
+// Your own account: the R, U and D of member CRUD. C is signup, over in AuthController.
 class AccountController
 {
     public function show()
@@ -39,7 +38,7 @@ class AccountController
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = "Enter a valid email address.";
         } elseif ($sameName && $sameName['user_id'] != $id) {
-            // Someone else already has this username (finding yourself is fine).
+            // Name's taken by someone else (finding yourself is fine).
             $error = "That username is taken.";
         } elseif ($sameEmail && $sameEmail['user_id'] != $id) {
             $error = "An account with that email already exists.";
@@ -56,7 +55,7 @@ class AccountController
 
         $userModel->updateProfile($id, $username, $email, $displayName);
 
-        // The username is also kept in the session, so update it there too.
+        // Session has the username too, keep it in sync.
         $_SESSION['username'] = $username;
         $_SESSION['success'] = "Profile updated.";
         redirect('account');

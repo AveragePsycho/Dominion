@@ -1,6 +1,5 @@
 <?php
-// The User model: every SQL query about accounts lives here.
-// It talks to MySQL and knows nothing about HTML (the "Model" role in MVC).
+// Every account query lives here. No HTML, just SQL.
 class User
 {
     private $db;
@@ -10,7 +9,7 @@ class User
         $this->db = Database::getInstance();
     }
 
-    // Returns one row, or false when there is no such user.
+    // One row, or false if nobody.
     public function findById($id)
     {
         $stmt = $this->db->prepare("SELECT * FROM users WHERE user_id = ?");
@@ -18,7 +17,7 @@ class User
         return $stmt->fetch();
     }
 
-    // The ? placeholder keeps what the user typed as data, never as SQL.
+    // ? keeps it data, not SQL.
     public function findByUsername($username)
     {
         $stmt = $this->db->prepare("SELECT * FROM users WHERE username = ?");
@@ -33,7 +32,7 @@ class User
         return $stmt->fetch();
     }
 
-    // Every member, for the staff member list.
+    // Everyone, for the staff list.
     public function all()
     {
         $stmt = $this->db->prepare("SELECT * FROM users ORDER BY username");
@@ -41,8 +40,7 @@ class User
         return $stmt->fetchAll();
     }
 
-    // Create an account. The password is hashed here, so the real password
-    // is never stored. Returns the new user_id.
+    // New account. Password gets hashed here, never stored raw. Returns the new user_id.
     public function create($username, $email, $password, $displayName)
     {
         $hash = password_hash($password, PASSWORD_DEFAULT);
@@ -77,7 +75,7 @@ class User
         $stmt->execute([$hash, $id]);
     }
 
-    // Delete an account and everything that points at it.
+    // Account and everything pointing at it, gone.
     public function delete($id)
     {
         $stmt = $this->db->prepare("DELETE FROM game_tickets WHERE user_id = ?");
@@ -86,7 +84,7 @@ class User
         $stmt = $this->db->prepare("DELETE FROM game_players WHERE user_id = ?");
         $stmt->execute([$id]);
 
-        // Games this user hosted stay in the list, just without a linked account.
+        // Their hosted games stay, just unlinked.
         $stmt = $this->db->prepare("UPDATE games SET host_user_id = NULL WHERE host_user_id = ?");
         $stmt->execute([$id]);
 

@@ -1,6 +1,5 @@
 <?php
-// Shared top of every page (the include "header.php" idea from Lecture 6).
-// Each view starts with: require '../views/header.php';
+// Top of every page. Views start with require '../views/header.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -33,7 +32,7 @@
 </header>
 
 <main class="container">
-    <?php // Messages saved by a controller before a redirect: show once, then unset. ?>
+    <?php // Flash messages from a redirect, show once then unset. ?>
     <?php if (!empty($_SESSION['error'])): ?>
         <div class="flash flash-error"><?= e($_SESSION['error']) ?></div>
         <?php unset($_SESSION['error']); ?>

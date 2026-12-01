@@ -1,5 +1,5 @@
 <?php
-// Searching games and sending players to the Node game server. Open to guests too.
+// Game search + handing players off to the Node server. Guests allowed.
 class GameController
 {
     public function index()
@@ -14,10 +14,8 @@ class GameController
         require '../views/games/index.php';
     }
 
-    // Send the player to the game server.
-    //   With a game_id: join that game.  Without one: host a new game.
-    //   Logged-in members also get a one-time ticket so the game knows who they are.
-    //   Guests get no ticket and play as "Guest N".
+    // Off to the game server. game_id = join, none = host.
+    // Members get a one-time ticket so Node knows who they are, guests just play as "Guest N".
     public function play()
     {
         $gameId = $_POST['game_id'] ?? '';
@@ -29,7 +27,7 @@ class GameController
                 $_SESSION['error'] = "That game has ended.";
                 redirect('games');
             }
-            // Use the id from the database row, not the raw form value.
+            // DB row's id, not whatever the form sent.
             $gameId = $game['game_id'];
             $link = "game=$gameId";
         } else {
@@ -43,11 +41,11 @@ class GameController
             $link .= "&ticket=$ticket";
         }
 
-        // Loads $gameUrl. (require, not require_once: Database.php has already loaded
-        // config.php once, and require_once would skip it here, leaving $gameUrl unset.)
+        // Loads $gameUrl. Has to be require, Database.php already loaded config once
+        // so require_once would skip it and $gameUrl ends up unset.
         require '../core/config.php';
 
-        // rtrim: works whether or not the address in config.php ends with a "/".
+        // rtrim so a trailing "/" in config doesn't matter.
         $gameUrl = rtrim($gameUrl, "/");
         header("Location: $gameUrl/?$link");
         exit;

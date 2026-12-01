@@ -1,13 +1,11 @@
-// Load test for a class demo: connects bot players as guests, readies them up in
-// matches of a set size, and reports how fast each match ticks and how much data
-// the server sends. Run it against your own server before the presentation.
+// Class demo load test. Bot guests, readied up in matches of a set size,
+// reports tick rate and how much data goes out. Run it before presenting.
 //
 //   node tests/load/class-demo.js [url] [players] [players-per-match] [seconds]
 //   node tests/load/class-demo.js http://localhost:3000 30 5 20
 //   node tests/load/class-demo.js https://your-tunnel.trycloudflare.com 30 5 20
 //
-// A healthy match ticks at about 4 or more per second (8 is the maximum with one
-// timeline). Restart the game server afterwards so the bot matches are cleared.
+// Healthy is ~4+ ticks/s (8 max with one timeline). Restart the server after to clear the bots.
 const { io } = require('socket.io-client');
 
 const url = process.argv[2] || 'http://localhost:3000';
@@ -30,7 +28,7 @@ async function main() {
         const group = [];
         const size = Math.min(perMatch, players - m * perMatch);
         for (let i = 0; i < size; i++) {
-            // The first bot of each match asks for a new match; the rest join the open lobby.
+            // First bot makes the match, rest join the lobby.
             const socket = io(url, { transports: ['websocket'], auth: i === 0 ? { new: 1 } : {} });
             socket.io.on('open', () => {
                 const raw = socket.io.engine && socket.io.engine.transport.ws && socket.io.engine.transport.ws._socket;

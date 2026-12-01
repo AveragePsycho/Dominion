@@ -1,5 +1,5 @@
 <?php
-// The Game model: reads the games table, which the Node game server keeps up to date.
+// Reads the games table. Node keeps it up to date, we just look.
 class Game
 {
     private $db;
@@ -16,18 +16,15 @@ class Game
         return $stmt->fetch();
     }
 
-    // Search games that are still going (in the lobby or running).
-    //   $search: part of a game name or host name, or '' for all
-    //   $status: 'lobby', 'running', or '' for both
+    // Games still going. $search = bit of game/host name ('' for all),
+    // $status = 'lobby', 'running' or '' for both.
     public function search($search, $status)
     {
         $sql = "SELECT * FROM games WHERE status != 'finished'";
         $params = [];
 
         if ($search !== '') {
-            // LIKE matches a pattern instead of an exact value. The % signs mean
-            // "anything can come before or after", so "pit" finds "Paradox Pit".
-            // The pattern still goes in through a ? placeholder.
+            // LIKE with % on both sides, so "pit" finds "Paradox Pit". Still goes through a ?.
             $sql .= " AND (name LIKE ? OR host_name LIKE ?)";
             $params[] = "%$search%";
             $params[] = "%$search%";
