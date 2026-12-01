@@ -47,7 +47,8 @@ async function siteTicket(login, password, gameId) {
         method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(body),
     });
-    return new URL(res.headers.get('location')).searchParams;
+    // Second argument: the Location may be relative ("/play/?...") when Apache serves the game.
+    return new URL(res.headers.get('location'), SITE_URL).searchParams;
 }
 
 /** Connect like the browser client does and collect the events we care about. */

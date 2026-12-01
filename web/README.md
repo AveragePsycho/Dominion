@@ -33,35 +33,36 @@ All use the password `Password123!`.
 | moderator | moderator | view the member list |
 | player1 | member | play and manage their own account |
 
-## Hosting a class demo (Windows + Cloudflare quick tunnels)
+## Hosting a class demo (Windows, one tunnel)
 
-Use this when classmates play from other computers while the servers run on your PC. A Cloudflare quick tunnel gives a local port a public `https://...trycloudflare.com` address. It is free, needs no account, and has no monthly data cap (free ngrok stops after 1 GB a month, which one big match uses up in seconds). You need two tunnels: one for the PHP site and one for the game server.
+Use this when classmates play from other computers while the servers run on your PC. Apache serves the PHP site and also passes the game through to Node, so the site and the game share **one address**. A tunnel then gives that address a public `https://` link. A Cloudflare quick tunnel is free, needs no account, and has no monthly data cap. Free ngrok also works now that only one tunnel is needed, but it stops after 1 GB a month, which is roughly 20 minutes of a full class playing.
 
 ### One-time setup
 
-1. Install cloudflared. In PowerShell: `winget install --id Cloudflare.cloudflared`, then close and reopen PowerShell. Check it with `cloudflared --version`. (Without winget, download `cloudflared-windows-amd64.exe` from https://github.com/cloudflare/cloudflared/releases, rename it to `cloudflared.exe` and run it from that folder.)
-2. Serve the PHP site with XAMPP's Apache, not `php -S`. The built-in server answers one request at a time, so a class logging in at once would queue up. In `C:\xampp\apache\conf\httpd.conf`, change both the `DocumentRoot` line and the `<Directory ...>` line under it to your `web/public` folder, with forward slashes, for example `C:/path/to/Dominion/web/public`. Restart Apache in the XAMPP Control Panel and check that http://localhost opens the site.
-3. Run `npm install` once, so the load test below can use `socket.io-client`.
+1. **Serve the site with XAMPP's Apache**, not `php -S`. The built-in server answers one request at a time, so a class logging in at once would queue up. In `C:\xampp\apache\conf\httpd.conf`, change both the `DocumentRoot` line and the `<Directory ...>` line under it to your `web/public` folder, with forward slashes, for example `C:/path/to/Dominion/web/public`.
+2. **Let Apache pass the game through.** At the very end of the same `httpd.conf`, add this line (with your own path): `Include "C:/path/to/Dominion/web/apache-game-proxy.conf"`. It sends `/play/` and `/socket.io/` on to the game server on port 3000.
+3. In `web/core/config.php`, set `$gameUrl = "/play";`. Play buttons now open the game on the same address as the site, whether you are on localhost or a tunnel, so this never needs changing on the day.
+4. Restart Apache in the XAMPP Control Panel. Start `node server.js`, open http://localhost, log in as `player1` and click Play. The game should open at http://localhost/play/ with your name in the lobby. (If Apache won't start, click **Logs** > `error.log` in XAMPP; a typo in a path is the usual cause.)
+5. Install cloudflared. In PowerShell: `winget install --id Cloudflare.cloudflared`, then close and reopen PowerShell. Check it with `cloudflared --version`.
+6. Run `npm install` once, so the load test below can use `socket.io-client`.
 
 ### On the day
 
-1. In the XAMPP Control Panel, start **MySQL** and **Apache**. Set Windows to never sleep while plugged in (Settings > System > Power), because the tunnels stop if the PC sleeps.
-2. PowerShell window 1, the game server: `node server.js`
-3. PowerShell window 2, the site tunnel: `cloudflared tunnel --url http://localhost:80`. After a few seconds it prints a box with an address like `https://some-random-words.trycloudflare.com`. **This is the link you give the class.**
-4. PowerShell window 3, the game tunnel: `cloudflared tunnel --url http://localhost:3000`. Copy the address it prints.
-5. Open `web/core/config.php` and set `$gameUrl` to the game tunnel's address, for example `$gameUrl = "https://other-random-words.trycloudflare.com";`. Save. PHP reads this on every Play click, so nothing needs restarting.
-6. Check it from a device that is **not** on your home network, such as your phone on mobile data. Open the site link, log in as `player1`, click Play, and check that the game opens on the game tunnel's address with your name in the lobby.
-7. Optional: run the load test through the tunnel: `npm run test:load -- https://other-random-words.trycloudflare.com 30 5 20`. Each match should report about 4 or more ticks per second, and the Mbps figure should be well under your upload speed (run a speed test to find it). Then restart `node server.js` with Ctrl+C and the same command again, to clear the bot matches.
+1. In the XAMPP Control Panel, start **MySQL** and **Apache**. Set Windows to never sleep while plugged in (Settings > System > Power), because the tunnel stops if the PC sleeps.
+2. PowerShell window 1: `node server.js`
+3. PowerShell window 2: `cloudflared tunnel --url http://localhost:80`. After a few seconds it prints a box with an address like `https://some-random-words.trycloudflare.com`. **This is the link you give the class.** Start it about 30 minutes before you present, and leave it running.
+4. Check it from a device that is **not** on your home network, such as your phone on mobile data. Open the link, log in as `player1`, click Play, and check that the game opens at `.../play/` with your name in the lobby.
+5. Optional: run the load test through the tunnel: `npm run test:load -- https://some-random-words.trycloudflare.com 30 5 20`. Each match should report about 4 or more ticks per second, and the Mbps figure should be well under your upload speed (run a speed test to find it). Then stop `node server.js` with Ctrl+C and start it again, to clear the bot matches.
 
-Keep all three windows open during the presentation. Each quick tunnel gets a **new address every time it starts**, so if you restart a tunnel, repeat step 5 (game tunnel) or hand out the new link (site tunnel). Afterwards, press Ctrl+C in each window and set `$gameUrl` back to `http://localhost:3000`.
+Keep both windows open during the presentation. A quick tunnel gets a **new address every time it starts**, so if you restart it, hand out the new link. Afterwards, press Ctrl+C in each window.
 
-If cloudflared prints an error about a config file, rename `%USERPROFILE%\.cloudflared\config.yml` for the demo; quick tunnels do not run while that file exists.
+**If cloudflared says `status 429`**, Cloudflare is limiting how many quick tunnels your connection can create. Stop retrying, wait 15 minutes or more, then try once. If it still fails, use ngrok for the same single port instead: `ngrok http 80`. Visitors see ngrok's warning page once, click **Visit Site**, and then everything works. If cloudflared prints an error about a config file, rename `%USERPROFILE%\.cloudflared\config.yml` for the demo; quick tunnels do not run while that file exists.
 
 ### Tips for the class
 
 - **Several small matches, not one big one.** In a load test, one 30-player match ran at about 1.4 ticks per second, which is very slow. Six matches of 5 players ran at about 4 to 5 ticks per second. Have one person in each group click **Start a new game**, and the rest join that game from the games list.
 - **Don't refresh the game page.** A play ticket works once, so a refresh turns a logged-in player into a guest. To get back in as yourself, go back to the site and click Play again.
-- **Rehearse from a school computer.** Some school networks block tunnel addresses. Open both links on a school computer before the day. If they are blocked, phones on mobile data can still use the same links.
+- **Rehearse from a school computer.** Some school networks block tunnel addresses. Open the link on a school computer before the day. If they are blocked, phones on mobile data can still use the same links.
 
 ## Layout
 
