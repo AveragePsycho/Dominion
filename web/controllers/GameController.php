@@ -47,6 +47,8 @@ class GameController
         // config.php once, and require_once would skip it here, leaving $gameUrl unset.)
         require '../core/config.php';
 
+        // rtrim: works whether or not the address in config.php ends with a "/".
+        $gameUrl = rtrim($gameUrl, "/");
         header("Location: $gameUrl/?$link");
         exit;
     }
