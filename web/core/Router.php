@@ -1,6 +1,5 @@
 <?php
 // Matches the URL (index.php?url=...) to a controller method.
-// This is the demo's Router, plus one CSRF check on POST requests.
 class Router
 {
     private $routes = [];
@@ -32,7 +31,7 @@ class Router
             return;
         }
 
-        // Every form that changes something is a POST, so this one check protects them all.
+        // Covers all post forms, which is all of them so yay.
         if ($requestMethod === 'POST' && !Csrf::check()) {
             http_response_code(403);
             echo "<h1>Your form expired</h1><p>Go back, reload the page and try again.</p>";

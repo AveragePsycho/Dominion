@@ -1,9 +1,6 @@
 // ai_agent.js
 
-/**
- * BFS pathfinder that searches for the shortest path on the board,
- * respecting board boundaries and avoiding mountain tiles.
- */
+// BFS shortest path. Stays on the board, goes around mountains.
 function findPath(start, isTarget, board, rows, cols, TILE_TYPE) {
     const queue = [[start]];
     const visited = new Set();
@@ -64,7 +61,7 @@ class AIParticipant {
         this.difficulty = difficulty;
         this.boardAgents = new Map(); // timelineId -> LocalBoardAgentSet
         this.managementAgent = new ManagementAgent(this);
-        this.thoughts = []; // Rolling list of thoughts for developer panel
+        this.thoughts = []; // rolling thoughts for the dev panel
     }
 
     logThought(message) {
@@ -77,7 +74,7 @@ class AIParticipant {
     }
 
     takeTurn(game, context) {
-        // 1. Process local board agents on all active timelines
+        // 1. Board agents, every active timeline
         for (const timelineId in game.multiverse) {
             const timeline = game.multiverse[timelineId];
             if (timeline.isFrozen || timeline.isUnravelling) continue;
@@ -90,7 +87,7 @@ class AIParticipant {
             agentSet.runTick(game, context);
         }
 
-        // 2. Process multiversal management agent arbitration
+        // 2. Multiversal agent sorts out the requests
         this.managementAgent.runTick(game, context);
     }
 }
@@ -99,18 +96,18 @@ class LocalBoardAgentSet {
     constructor(aiPlayer, timelineId) {
         this.aiPlayer = aiPlayer;
         this.timelineId = timelineId;
-        this.planningWaitTicks = 0; // Paced planning cooldown
-        this.rollbackCooldownTicks = 0; // Guard against infinite rollback loop stalls
+        this.planningWaitTicks = 0; // planning cooldown
+        this.rollbackCooldownTicks = 0; // so it doesn't rollback-loop forever
         this.tokens = {
             offensive: 10,
             defensive: 10,
             observatory: 10,
             fallibility: 10,
             cooperative: 10,
-            territory: 10 // NEW!
+            territory: 10
         };
-        this.focalPoint = null; // Coordinates { row, col } representing active focus
-        this.focalShiftTicks = 0; // Ticks left until the next focus shift
+        this.focalPoint = null; // { row, col } it's "looking" at
+        this.focalShiftTicks = 0; // ticks till it looks elsewhere
     }
 
     logThought(message) {
@@ -130,13 +127,13 @@ class LocalBoardAgentSet {
         const aiSettings = (game.settings && game.settings.ai) ? game.settings.ai : {};
         const difficulty = this.aiPlayer.difficulty;
 
-        // 1. Token Income Phase
+        // 1. Income
         const income = aiSettings.tokenIncome !== undefined ? aiSettings.tokenIncome : 5;
         this.tokens.offensive += income;
         this.tokens.defensive += income;
         this.tokens.observatory += income;
         
-        // Fallibility Agent gets more tokens based on active timelines to simulate split attention
+        // More timelines = more tokens for fallibility, fakes split attention
         const activeTimelineCount = game.multiverse ? Object.values(game.multiverse).filter(t => !t.isFrozen && !t.isUnravelling).length : 1;
         const fallibilityIncome = income + Math.max(0, (activeTimelineCount - 1) * 5);
         this.tokens.fallibility += fallibilityIncome;
@@ -144,18 +141,18 @@ class LocalBoardAgentSet {
         this.tokens.cooperative += income;
         this.tokens.territory += income;
 
-        // Cap tokens to prevent hoarding
+        // Cap so nobody hoards
         const CAP = aiSettings.tokenCap !== undefined ? aiSettings.tokenCap : 50;
         for (const key in this.tokens) {
             this.tokens[key] = Math.min(this.tokens[key], CAP);
         }
 
-        // 2. Concurrency Limit Check & Fallibility Pacing Wait Scaling
+        // 2. Concurrency limit + fallibility pacing
         const maxLimit = game.settings?.maxMovingArmies || 3;
         const activeMovesCount = gameState.moves ? gameState.moves.filter(m => m.ownerId === aiId).length : 0;
         const limitReached = activeMovesCount >= maxLimit;
 
-        // Initialize focalPoint to AI's general tile on startup
+        // Start looking at our own general
         if (!this.focalPoint) {
             const generalInfo = context.findGeneral(aiId, gameState);
             if (generalInfo) {
@@ -166,13 +163,13 @@ class LocalBoardAgentSet {
             this.focalShiftTicks = aiSettings.attentionShiftCooldown !== undefined ? aiSettings.attentionShiftCooldown : 15;
         }
 
-        // Evaluate if General is under threat or missing first
+        // General in trouble or gone? Check that first
         const defensiveAction = this.evaluateDefensive(gameState, aiId, context, timeline);
         const isGeneralThreatened = defensiveAction && (defensiveAction.utility > 0.8 || defensiveAction.type === 'REQUEST_ROLLBACK');
 
         const attentionShiftCooldown = aiSettings.attentionShiftCooldown !== undefined ? aiSettings.attentionShiftCooldown : 15;
 
-        // Emergency snap to general if threatened
+        // Threatened, snap to the general
         if (isGeneralThreatened) {
             const generalInfo = context.findGeneral(aiId, gameState);
             if (generalInfo) {
@@ -190,10 +187,10 @@ class LocalBoardAgentSet {
 
         if (this.planningWaitTicks > 0 && !isGeneralThreatened) {
             this.planningWaitTicks--;
-            return; // Skip action bidding
+            return; // no bidding this tick
         }
 
-        // Pacing planning wait generator scaled as a function of maxLimit
+        // Planning wait, scales with maxLimit
         let waitChance = aiSettings.waitChance !== undefined ? aiSettings.waitChance : (difficulty === 'EASY' ? 0.15 : (difficulty === 'HARD' ? 0.00 : 0.08));
         let minWait = Math.max(1, Math.floor(15 / maxLimit));
         let maxWait = Math.max(2, Math.floor(36 / maxLimit));
@@ -211,7 +208,7 @@ class LocalBoardAgentSet {
             return;
         }
 
-        // 3. Fallibility Redistribution Phase
+        // 3. Fallibility redistribution
         let fallibilityPercent = aiSettings.fallibilityPercent !== undefined ? aiSettings.fallibilityPercent : (difficulty === 'EASY' ? 0.50 : (difficulty === 'HARD' ? 0.00 : 0.25));
 
         const fallibilityPool = Math.floor(this.tokens.fallibility * fallibilityPercent);
@@ -222,12 +219,12 @@ class LocalBoardAgentSet {
             this.tokens[targetAgent] += fallibilityPool;
         }
 
-        // Cap tokens to prevent hoarding after redistribution
+        // Cap again after redistributing
         for (const key in this.tokens) {
             this.tokens[key] = Math.min(this.tokens[key], CAP);
         }
 
-        // 3.5 Transfer tokens for Defensive Rollback Request funding
+        // 3.5 Fund defensive rollback requests
         if (defensiveAction && defensiveAction.type === 'REQUEST_ROLLBACK') {
             this.logThought(`Defensive Agent requested Cooperative Agent to ask for a timeline rollback!`);
             const transferAmount = Math.floor(this.tokens.defensive * 0.8);
@@ -235,14 +232,14 @@ class LocalBoardAgentSet {
             this.tokens.cooperative = Math.min(CAP, this.tokens.cooperative + transferAmount);
         }
 
-        // Retrieve sub-agent multipliers
+        // Sub-agent multipliers
         const weightOffensive = aiSettings.weightOffensive !== undefined ? aiSettings.weightOffensive : 1.0;
         const weightDefensive = aiSettings.weightDefensive !== undefined ? aiSettings.weightDefensive : 1.0;
         const weightScouting = aiSettings.weightScouting !== undefined ? aiSettings.weightScouting : 1.0;
         const weightCooperative = aiSettings.weightCooperative !== undefined ? aiSettings.weightCooperative : 1.0;
         const weightTerritory = aiSettings.weightTerritory !== undefined ? aiSettings.weightTerritory : 1.0;
 
-        // 4. Evaluate Actions & Utility
+        // 4. What does everyone want to do
         const candidates = [];
 
         // --- OFFENSIVE AGENT ---
@@ -297,16 +294,16 @@ class LocalBoardAgentSet {
             });
         }
 
-        // 5. Select Action based on highest bid
+        // 5. Highest bid wins
         if (candidates.length > 0) {
             candidates.sort((a, b) => b.bid - a.bid);
             const winner = candidates[0];
 
             if (winner.bid > 0) {
-                // Deduct tokens
+                // Pay up
                 this.tokens[winner.agent] -= winner.bid;
 
-                // Execute action
+                // Do it
                 if (winner.action.type === 'MOVE') {
                     context.processMove(aiId, winner.action, this.timelineId, game);
                     
@@ -328,7 +325,7 @@ class LocalBoardAgentSet {
                     this.aiPlayer.managementAgent.addRequest(this.timelineId, winner.action.request);
                     if (winner.action.request.type === 'ROLLBACK') {
                         this.logThought(`Cooperative Agent won bid (${winner.bid} tokens) to request 5D ROLLBACK to step ${winner.action.request.targetStep}`);
-                        this.rollbackCooldownTicks = 15; // Limit rollback attempts to avoid loops
+                        this.rollbackCooldownTicks = 15; // no rollback spam
                     } else {
                         this.logThought(`Cooperative Agent won bid (${winner.bid} tokens) to request 5D action: ${winner.action.request.type}`);
                     }
@@ -347,7 +344,7 @@ class LocalBoardAgentSet {
         const board = gameState.board;
         const candidates = [];
 
-        // 1. Gather active moving armies (50% target weight)
+        // 1. Moving armies (50%)
         const myMoves = gameState.moves ? gameState.moves.filter(m => m.ownerId === aiId) : [];
         if (myMoves.length > 0) {
             myMoves.forEach(move => {
@@ -358,7 +355,7 @@ class LocalBoardAgentSet {
             });
         }
 
-        // 2. Gather border tiles owned by AI adjacent to enemy/neutral tiles (35% target weight)
+        // 2. Our border tiles next to enemy/neutral (35%)
         for (let r = 0; r < context.BOARD_ROWS; r++) {
             for (let c = 0; c < context.BOARD_COLS; c++) {
                 const tile = board[r][c];
@@ -386,7 +383,7 @@ class LocalBoardAgentSet {
             }
         }
 
-        // 3. Fallback: general random owned tiles (15% target weight)
+        // 3. Fallback, any of our tiles (15%)
         for (let r = 0; r < context.BOARD_ROWS; r++) {
             for (let c = 0; c < context.BOARD_COLS; c++) {
                 const tile = board[r][c];
@@ -396,7 +393,7 @@ class LocalBoardAgentSet {
             }
         }
 
-        // Select a point based on weights
+        // Weighted pick
         if (candidates.length > 0) {
             const roll = Math.random();
             let targetType = 'owned';
@@ -460,7 +457,7 @@ class LocalBoardAgentSet {
             });
         }
         
-        // Fallback to playerStats if no visible enemies
+        // Can't see any enemies, use playerStats
         if (enemyTotalArmy === 0 && game && game.playerStats && game.playerStats[this.timelineId]) {
             for (const pId in game.playerStats[this.timelineId]) {
                 if (parseInt(pId) !== 0 && parseInt(pId) !== aiId) {
@@ -493,7 +490,7 @@ class LocalBoardAgentSet {
             if (largestArmyTile) {
                 const alphaPath = findPath(largestArmyTile, (curr) => curr.row === visibleEnemyGeneral.row && curr.col === visibleEnemyGeneral.col, board, context.BOARD_ROWS, context.BOARD_COLS, context.TILE_TYPE);
                 if (alphaPath && alphaPath.length > 1) {
-                    // Lock active focus point onto the coordinated alpha strike march
+                    // Focus locks onto the alpha strike
                     const nextStep = alphaPath[1];
                     this.focalPoint = { row: nextStep.row, col: nextStep.col };
                     this.focalShiftTicks = attentionShiftCooldown;
@@ -508,7 +505,7 @@ class LocalBoardAgentSet {
             }
         }
 
-        // Find all player-owned tiles or neutral cities (respecting Fog of War)
+        // Player tiles + neutral cities we can see (fog applies)
         const isTarget = (tileCoords) => {
             const isTileVisible = !isFogEnabled || (visibilityGrid && visibilityGrid[tileCoords.row][tileCoords.col]);
             if (!isTileVisible) return false;
@@ -519,7 +516,7 @@ class LocalBoardAgentSet {
         let bestPath = null;
         let bestUtility = 0;
 
-        // Search from AI tiles with army >= 10 (or General tile) for offense aggregation
+        // Attack from tiles with 10+ army (or the general)
         for (let r = 0; r < context.BOARD_ROWS; r++) {
             for (let c = 0; c < context.BOARD_COLS; c++) {
                 if (!this.isWithinAttentionRadius(r, c, attentionRadius)) continue;
@@ -556,7 +553,7 @@ class LocalBoardAgentSet {
         const generalInfo = context.findGeneral(aiId, gameState);
         
         if (!generalInfo) {
-            // General is lost! Request Cooperative Agent to ask for a rollback if affordable and not cooling down.
+            // General's gone. Ask cooperative for a rollback if we can afford it and aren't on cooldown.
             if (this.rollbackCooldownTicks > 0) return null;
             if (timeline && timeline.keyframes && timeline.keyframes.length > 1) {
                 const targetStep = timeline.anchorStep;
@@ -574,7 +571,7 @@ class LocalBoardAgentSet {
         const genRow = generalInfo.row;
         const genCol = generalInfo.col;
 
-        // Check if enemy is adjacent to general
+        // Enemy next to the general?
         const neighbors = [
             { row: genRow - 1, col: genCol },
             { row: genRow + 1, col: genCol },
@@ -594,7 +591,7 @@ class LocalBoardAgentSet {
         }
 
         if (threatened) {
-            // High utility threat! Reinforce General from adjacent high army tile
+            // Big threat, reinforce from the beefiest neighbour
             let bestReinforceTile = null;
             let maxArmy = 1;
             for (const n of neighbors) {
@@ -622,7 +619,7 @@ class LocalBoardAgentSet {
     }
 
     evaluateScouting(gameState, aiId, game, context) {
-        // If fog of war is off or settings are missing, scouting has 0 utility
+        // No fog (or no settings) = nothing to scout
         if (!game.settings || !game.settings.fogOfWar) return null;
 
         const board = gameState.board;
@@ -650,7 +647,7 @@ class LocalBoardAgentSet {
 
         let suspectedLocation = null;
         if (!visibleEnemyGeneral) {
-            // Find suspected enemy general coordinates (respecting Fog of War)
+            // Where we think their general is (fog applies)
             let enemySumRow = 0, enemySumCol = 0, enemyCount = 0;
             for (let r = 0; r < context.BOARD_ROWS; r++) {
                 for (let c = 0; c < context.BOARD_COLS; c++) {
@@ -678,7 +675,7 @@ class LocalBoardAgentSet {
             }
         }
 
-        // Find AI tiles adjacent to unrevealed tiles
+        // Our tiles next to unrevealed ones
         let bestStart = null;
         let bestTarget = null;
         let maxArmy = 2;
@@ -689,7 +686,7 @@ class LocalBoardAgentSet {
                 if (!this.isWithinAttentionRadius(r, c, attentionRadius)) continue;
                 const tile = board[r][c];
                 if (tile && tile.ownerId === aiId && tile.army > maxArmy) {
-                    // Check if adjacent is unrevealed
+                    // unrevealed?
                     const neighbors = [
                         { row: r - 1, col: c },
                         { row: r + 1, col: c },
@@ -757,7 +754,7 @@ class LocalBoardAgentSet {
         const aiSettings = (game.settings && game.settings.ai) ? game.settings.ai : {};
         const generalThreatThreshold = aiSettings.generalThreatThreshold !== undefined ? aiSettings.generalThreatThreshold : 300;
 
-        // Calculate total enemy army visibility/stats dynamically to scale threat threshold (respecting Fog of War)
+        // Total visible enemy army, scales the threat threshold (fog applies)
         let enemyTotalArmy = 0;
         for (let r = 0; r < context.BOARD_ROWS; r++) {
             for (let c = 0; c < context.BOARD_COLS; c++) {
@@ -795,20 +792,20 @@ class LocalBoardAgentSet {
             m.path[m.path.length - 1].col === genCol
         );
 
-        // --- NEW: Gather units if General reserves are below the scaled threat threshold ---
+        // --- General's reserves too low? Gather ---
         if (generalInfo.tile.army < effectiveThreshold) {
             if (hasActiveGather) {
-                return null; // A gather move is already in progress, avoid spamming or other requests
+                return null; // already gathering, don't spam
             }
 
             let bestSource = null;
-            let maxArmy = 19; // Enforce leaves-behind reserves: only gather from tiles with >= 20 army
+            let maxArmy = 19; // only pull from 20+ so something stays behind
             
             for (let r = 0; r < context.BOARD_ROWS; r++) {
                 for (let c = 0; c < context.BOARD_COLS; c++) {
                     const tile = board[r][c];
                     if (tile && tile.ownerId === aiId && tile.army > maxArmy && (r !== genRow || c !== genCol)) {
-                        // Avoid gathering from tiles under immediate threat
+                        // skip tiles that are under threat
                         const neighbors = [
                             { row: r - 1, col: c },
                             { row: r + 1, col: c },
@@ -833,7 +830,7 @@ class LocalBoardAgentSet {
                 }
             }
 
-            // Fallback: if no unthreatened tile has >=20 army, search again allowing threatened tiles (desperate general)
+            // Nothing safe with 20+? Desperate, allow threatened tiles too
             if (!bestSource && generalInfo.tile.army < effectiveThreshold * 0.5) {
                 maxArmy = 19;
                 for (let r = 0; r < context.BOARD_ROWS; r++) {
@@ -853,15 +850,15 @@ class LocalBoardAgentSet {
                     const utility = Math.max(0.1, Math.min(0.85, (effectiveThreshold - generalInfo.tile.army) / effectiveThreshold));
                     return {
                         type: 'GATHER',
-                        action: { type: 'MOVE', path: path, isSplit: true }, // Split keeps 50% defense on the base
+                        action: { type: 'MOVE', path: path, isSplit: true }, // split leaves half behind
                         utility: utility
                     };
                 }
             }
-            return null; // Don't execute other cooperative requests if General is under threat and gather fails
+            return null; // general's in danger and gather failed, nothing else matters
         }
 
-        // If only 1 timeline exists, split has high utility
+        // Only 1 timeline? Splitting is worth a lot
         const numTimelines = Object.keys(game.multiverse).length;
         if (numTimelines === 1) {
             return {
@@ -870,7 +867,7 @@ class LocalBoardAgentSet {
             };
         }
 
-        // If player is winning/overclocking another timeline, freeze has utility
+        // Player winning/overclocking elsewhere? Freeze is worth something
         let enemyOverclocked = false;
         for (const tId in game.multiverse) {
             const t = game.multiverse[tId];
@@ -915,7 +912,7 @@ class LocalBoardAgentSet {
                         if (n.row >= 0 && n.row < context.BOARD_ROWS && n.col >= 0 && n.col < context.BOARD_COLS) {
                             const neighborTile = board[n.row][n.col];
                             if (neighborTile && neighborTile.type !== context.TILE_TYPE.MOUNTAIN) {
-                                // Expansion: empty neutral tile
+                                // Expand onto empty neutral
                                 if (neighborTile.ownerId === 0 && neighborTile.type === context.TILE_TYPE.EMPTY) {
                                     const utility = 0.5;
                                     if (utility > bestUtility) {
@@ -924,7 +921,7 @@ class LocalBoardAgentSet {
                                         isReclaim = false;
                                     }
                                 }
-                                // Reclaim: adjacent enemy-owned tile
+                                // Take back an enemy tile
                                 else if (neighborTile.ownerId !== 0 && neighborTile.ownerId !== aiId) {
                                     const utility = 0.75;
                                     if (utility > bestUtility) {
@@ -964,7 +961,7 @@ class ManagementAgent {
     runTick(game, context) {
         const aiId = this.aiPlayer.id;
 
-        // 1. Process 5D requests
+        // 1. 5D requests
         this.requests.sort((a, b) => b.request.utility - a.request.utility);
 
         for (const { timelineId, request } of this.requests) {

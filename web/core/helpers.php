@@ -1,8 +1,8 @@
 <?php
-// Small functions used by many files.
+// Random bs used elsewhere.
 
-// Escape a value before printing it in HTML (the "Escape output" upgrade).
-// Without this, a player named <script>...</script> could run code on other people's pages.
+// Escape a value before printing it in HTML.
+// No player named <script>...</script>.
 function e($value)
 {
     return htmlspecialchars($value ?? '', ENT_QUOTES, 'UTF-8');
@@ -16,7 +16,6 @@ function redirect($url)
     exit;
 }
 
-// The guard clause from the "Guarding the dashboard" slide, written once:
 // no session, no page.
 function require_login()
 {
@@ -26,7 +25,7 @@ function require_login()
     }
 }
 
-// The same idea for staff pages: logged in AND the role has this permission.
+// No session, no page for staff pages: logged in AND the role has this permission.
 function require_permission($permission)
 {
     require_login();

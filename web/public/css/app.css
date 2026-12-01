@@ -1,4 +1,4 @@
-/* Minimal styling for phase one. Phase two replaces this with Bootstrap. */
+/* Bare minimum for now, Bootstrap replaces this later. */
 :root {
     --bg: #12141a;
     --panel: #1c1f28;

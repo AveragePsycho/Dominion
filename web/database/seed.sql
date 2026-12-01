@@ -1,6 +1,5 @@
--- Demo data for local development.
--- Every demo account uses the password:  Password123!
--- (The long $2y$10$... text is what password_hash('Password123!', PASSWORD_DEFAULT) produced.)
+-- Demo data. Every account's password is  Password123!
+-- (the $2y$10$... blob is just password_hash('Password123!', PASSWORD_DEFAULT))
 
 USE dominion;
 
@@ -9,10 +8,9 @@ INSERT INTO users (username, email, password_hash, display_name, role) VALUES
     ('moderator', 'moderator@example.com', '$2y$10$1CG4E/DXLpsu1NRU3b0C8.hRNpXkugkMxqPXJl/LLTrO14fsCFdMa', 'Moderator',  'moderator'),
     ('player1',   'player1@example.com',   '$2y$10$1CG4E/DXLpsu1NRU3b0C8.hRNpXkugkMxqPXJl/LLTrO14fsCFdMa', 'Player One', 'member');
 
--- Sample games so the search page has something to show.
--- Note: the game server marks every unfinished game as finished when it starts,
--- because a restarted server no longer has those matches. So these disappear
--- from search once Node is running, and real games take their place.
+-- Sample games so search isn't empty.
+-- Node marks unfinished games finished on startup (it lost them on restart),
+-- so these vanish once Node's running.
 INSERT INTO games (name, host_user_id, host_name, status, max_players, current_players, map_cols, map_rows) VALUES
     ('Paradox Pit',        3,    'player1',   'lobby',    8, 3, 40, 30),
     ('Timeline Brawl',     1,    'admin',     'running',  4, 4, 30, 24),

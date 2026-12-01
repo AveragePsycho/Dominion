@@ -6,7 +6,7 @@ class DashboardController
     {
         require_login();
 
-        // Read the latest name and email from the database for this page.
+        // Fresh name/email from the DB.
         $userModel = new User();
         $user = $userModel->findById(Auth::id());
 

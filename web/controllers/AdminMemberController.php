@@ -1,6 +1,5 @@
 <?php
-// Staff managing other members. Which staff can do what comes from Auth::can():
-//   moderators can view the list; admins can also edit and delete.
+// Staff managing other members. Mods can look, admins can also edit and delete (see Auth::can()).
 class AdminMemberController
 {
     public function index()
@@ -64,13 +63,12 @@ class AdminMemberController
 
         $userModel->updateProfile($id, $username, $email, $displayName);
 
-        // Admins can't change their own role here, so the site always keeps an admin.
+        // No demoting yourself, so there's always an admin left.
         if ($id != Auth::id()) {
             $userModel->updateRole($id, $role);
         }
 
-        // A changed role takes effect the next time that member logs in,
-        // because the role is saved in their session at login.
+        // Role lives in the session, so the change kicks in on their next login.
         $_SESSION['success'] = "Member $username updated.";
         redirect('admin/members');
     }

@@ -1,7 +1,4 @@
-/**
- * Unit tests for running several matches in one server.
- * The database is not connected in tests, so games get local ids.
- */
+// Several matches on one server. No DB in tests, so games get local ids.
 process.env.NODE_ENV = 'test';
 
 const server = require('../server');

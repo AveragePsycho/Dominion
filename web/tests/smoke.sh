@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# End-to-end smoke test of the PHP site, using curl like a browser would.
-# Needs: a freshly loaded database (schema.sql + seed.sql), the site running at $BASE
-# (default http://127.0.0.1:8000/index.php), and the mysql client able to log in as root.
-# Run it BEFORE starting the Node game server (Node closes the seeded sample games).
-# It changes data (creates, edits and deletes users), so reload the database afterwards.
+# Smoke test for the PHP site, curl pretending to be a browser.
+# Needs a fresh DB (schema + seed), the site at $BASE (default http://127.0.0.1:8000/index.php)
+# and mysql working as root. Run it BEFORE Node starts (Node closes the seeded games).
+# Messes with users, so reload the DB after.
 B=${BASE:-http://127.0.0.1:8000/index.php}
 T=$(mktemp -d)
 pass=0; fail=0
@@ -11,7 +10,7 @@ ok()   { echo "PASS $1"; pass=$((pass+1)); }
 bad()  { echo "FAIL $1"; fail=$((fail+1)); }
 chk()  { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
-# Each "jar" ($1) is a separate browser with its own cookies.
+# Each "jar" ($1) = its own browser/cookies.
 get()  { curl -s -b $T/$1 -c $T/$1 "$B?url=$2"; }
 hdr()  { curl -s -o /dev/null -D - -b $T/$1 -c $T/$1 "$B?url=$2"; }
 tok()  { get $1 "$2" | grep -o 'name="csrf_token" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"//'; }

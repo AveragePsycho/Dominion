@@ -3,12 +3,12 @@ import { defineConfig } from 'vite';
 import path from 'path';
 
 export default defineConfig({
-  root: path.resolve(__dirname, 'public'), // or wherever your index.html is
+  root: path.resolve(__dirname, 'public'), // wherever index.html lives
   base: '/',
   publicDir: path.resolve(__dirname, 'public/assets'),
   build: {
-    outDir: path.resolve(__dirname, 'dist'), // Output dir for production build
-    emptyOutDir: true, // Empties output dir on each build
+    outDir: path.resolve(__dirname, 'dist'), // prod build goes here
+    emptyOutDir: true, // wipe it each build
     rollupOptions: {
         input: {
             main: path.resolve(__dirname, 'public/index.html'),
@@ -18,7 +18,7 @@ export default defineConfig({
   server: {
     port: 8080, // Dev server port
     hmr: {
-      overlay: true, // Show errors in browser overlay
+      overlay: true, // errors show up in the page
     },
   },
   optimizeDeps: {

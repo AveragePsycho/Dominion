@@ -6,9 +6,8 @@ const path = require('path');
 const db = require('./db');
 const app = express();
 const server = http.createServer(app);
-// Compress messages over 1 KB. Each game-state-update is a large JSON object
-// (about 1.6 MB per player per tick in a 30-player match), and compression
-// shrinks that traffic about 80x, so it fits a home upload behind a tunnel.
+// Compress anything over 1 KB. State updates are chunky (~1.6 MB per player per tick
+// at 30 players) and this cuts it ~80x, enough for a home upload through a tunnel.
 const io = new Server(server, { perMessageDeflate: { threshold: 1024 } });
 const PORT = process.env.PORT || 3000;
 app.use(express.static(path.join(__dirname, 'public')));
@@ -25,11 +24,7 @@ const GREEK_ALPHABET = [
     'phi', 'chi', 'psi', 'omega'
 ];
 
-/**
- * Generates an array of aesthetically pleasing, distinct colors for players.
- * @param {number} count - The number of colors to generate.
- * @returns {string[]} An array of HSL color strings.
- */
+// Nice spread of distinct HSL colours, one per player.
 function generatePlayerColors(count) {
     const colors = [];
     const saturation = 90;
@@ -47,11 +42,10 @@ let PLAYER_COLORS = generatePlayerColors(MAX_PLAYERS);
 let game = createNewGame();
 
 // --- Multiple Games ---
-// Each match lives in its own object in `games`, keyed by id, with its own Socket.IO room.
-// The engine functions below were written for one global `game`, so every entry point
-// (socket handlers, timers) runs inside withGame(), which points `game` and the board
-// dimensions at the right match first. JavaScript runs each callback to completion,
-// so contexts never interleave.
+// Each match is its own object in `games` (by id) with its own Socket.IO room.
+// The engine was written for one global `game`, so every entry point (socket handlers,
+// timers) goes through withGame(), which swaps `game` and the board size to the right match.
+// JS runs callbacks to completion so they never step on each other.
 const games = new Map();
 let nextLocalGameId = 1;
 
@@ -63,7 +57,7 @@ function withGame(targetGame, fn) {
     try {
         return fn();
     } finally {
-        // initializeGame can resize the board; keep the match's own copy in step.
+        // initializeGame can resize the board, keep the match's copy in sync.
         targetGame.boardDimensions = { cols: BOARD_COLS, rows: BOARD_ROWS };
         game = prev.game;
         BOARD_COLS = prev.cols;
@@ -71,10 +65,8 @@ function withGame(targetGame, fn) {
     }
 }
 
-/**
- * Send an event to everyone in the current match. Outside a match (unit tests) it broadcasts.
- * Events that change what the site's game search shows also queue a database sync.
- */
+// Emit to everyone in this match (just broadcasts outside one, i.e. tests).
+// Anything that changes what search shows also queues a DB sync.
 function roomEmit(event, data) {
     if (game && game.room) {
         io.to(game.room).emit(event, data);
@@ -90,7 +82,7 @@ function humanSocketIds(g) {
     return Object.keys(g.players).filter(sid => !sid.startsWith('ai-socket-opponent'));
 }
 
-/** Create a new match and register it (and its row in MySQL when connected). */
+// New match, registered (plus a MySQL row if connected).
 async function createRegisteredGame(identity) {
     const g = createNewGame();
     g.name = identity.name ? `${identity.name}'s game` : 'Guest game';
@@ -104,7 +96,7 @@ async function createRegisteredGame(identity) {
     return g;
 }
 
-/** First match still in its lobby with room to spare, for players who didn't pick one. */
+// First lobby with room, for people who didn't pick a match.
 function findOpenLobby() {
     for (const g of games.values()) {
         if (g.gameState === 'LOBBY' && humanSocketIds(g).length < MAX_PLAYERS) return g;
@@ -112,7 +104,7 @@ function findOpenLobby() {
     return null;
 }
 
-/** Remove an empty match. */
+// Bin an empty match.
 function destroyGame(g) {
     if (g.gameInterval) clearTimeout(g.gameInterval);
     if (g.gameOverTimeout) clearTimeout(g.gameOverTimeout);
@@ -127,7 +119,7 @@ function destroyGame(g) {
     }
 }
 
-/** Coalesce many changes in one tick into a single UPDATE of the games row. */
+// Squash a tick's worth of changes into one UPDATE on the games row.
 function scheduleSync(g) {
     if (!g.dbId || g.syncTimer || g.destroyed) return;
     g.syncTimer = setTimeout(() => {
@@ -148,7 +140,7 @@ function scheduleSync(g) {
     }, 0);
 }
 
-/** Registered players in a match that just started. */
+// Registered players in a match that just started.
 function recordMatchStart(g) {
     if (!g.dbId) return;
     for (const sid of humanSocketIds(g)) {
@@ -157,7 +149,7 @@ function recordMatchStart(g) {
     }
 }
 
-/** Results for registered players when a match ends. winnerId is a player number. */
+// Results for registered players when it ends. winnerId is a player number.
 function recordMatchEnd(g, winnerId) {
     if (!g.dbId) return;
     for (const [sid, player] of Object.entries(g.players)) {
@@ -176,10 +168,7 @@ const COST_CALCULATORS = {
     HOP: calculatePortalCost,
 };
 
-/**
- * Creates and returns a new, empty game state object.
- * @returns {object} The initial game state object.
- */
+// Fresh empty game state.
 function createNewGame() {
     return {
         multiverse: {},
@@ -229,11 +218,7 @@ function createNewGame() {
     };
 }
 
-/**
- * Calculates the optimal board dimensions based on the number of players.
- * @param {number} playerCount - The number of players in the game.
- * @returns {{cols: number, rows: number}} An object containing the new column and row counts.
- */
+// Board size from player count.
 function calculateMapDimensions(playerCount) {
     const baseArea = 40 * 30;
     const requiredArea = baseArea * (1 + (playerCount - 2) * 0.5);
@@ -243,12 +228,7 @@ function calculateMapDimensions(playerCount) {
     return { cols: newCols, rows: newRows };
 }
 
-/**
- * Generates semi-random spawn points for each player, ensuring a minimum distance.
- * @param {{cols: number, rows: number}} boardDimensions - The dimensions of the game board.
- * @param {number} playerCount - The number of players needing spawn points.
- * @returns {object[]} An array of spawn point objects.
- */
+// Semi-random spawns, kept a minimum distance apart.
 function generateSpawnPoints(boardDimensions, playerCount) {
     const { cols, rows } = boardDimensions;
     const spawnPoints = [];
@@ -277,10 +257,7 @@ function generateSpawnPoints(boardDimensions, playerCount) {
     return spawnPoints;
 }
 
-/**
- * Sets up the initial state of the game board and timelines when a match starts.
- * @param {object} game - The global game object to be initialized.
- */
+// Board + timelines setup when a match starts.
 function initializeGame(game) {
     game.boardDimensions = calculateMapDimensions(game.playerCount);
     const { cols, rows } = game.boardDimensions;
@@ -346,18 +323,13 @@ function initializeGame(game) {
         unravelRadius: 0
     };
     game.gameState = 'RUNNING';
-    // Remember how many started: playerCount drops as people leave, and a match that
-    // began with 2+ players must still end when only one is left.
+    // playerCount drops as people leave, but a 2+ player match still has to end at one left.
     game.startingPlayerCount = game.playerCount;
     recordMatchStart(game);
     roomEmit('game-start', { settings: game.settings });
 }
 
-/**
- * Applies the effect of a player's action to the game state.
- * @param {object} gameState - The game state to modify.
- * @param {object} action - The action object containing type, player, cost, etc.
- */
+// Apply an action to the state.
 function applyAction(gameState, action) {
     const { type, playerId, cost } = action;
     const generalInfo = findGeneral(playerId, gameState);
@@ -387,15 +359,8 @@ function applyAction(gameState, action) {
     }
 }
 
-/**
- * Validates and processes a player's move action. If the player already has an
- * army in motion, this function will cancel the existing move, return its army,
- * and then create the new move. This allows players to fluidly redirect their active army.
- * @param {number} playerId - The ID of the player making the move.
- * @param {object} action - The move action object from the client.
- * @param {string} activeTimelineId - The ID of the timeline where the move occurs.
- * @param {object} game - The global game object.
- */
+// Validate + run a move. Already moving? The old move gets cancelled and its army
+// returned first, so players can redirect on the fly.
 function processMove(playerId, action, activeTimelineId, game) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline) return;
@@ -406,27 +371,27 @@ function processMove(playerId, action, activeTimelineId, game) {
     const gameState = timeline.currentState;
     const board = gameState.board;
 
-    // 1. Physically validate the path first (existence, mountains, contiguity)
+    // 1. Is the path even real (exists, no mountains, connected)
     for (let i = 0; i < path.length; i++) {
         const { row, col } = path[i];
         const tile = board[row]?.[col];
-        // Path cannot go through mountains or off the board.
+        // No mountains, no leaving the board.
         if (!tile || tile.type === TILE_TYPE.MOUNTAIN) return;
         if (i > 0) {
             const prev = path[i - 1];
-            // Path must be contiguous (no diagonal or skipping tiles).
+            // No diagonals or skipping.
             if (Math.abs(col - prev.col) + Math.abs(row - prev.row) !== 1) return;
         }
     }
 
-    // --- SEAMLESS PATH EXTENSIONS ---
-    // Check if this move is an extension of an existing active move for this player.
+    // --- PATH EXTENSIONS ---
+    // Is this just extending one of their current moves?
     let extended = false;
     for (let i = 0; i < gameState.moves.length; i++) {
         const move = gameState.moves[i];
         if (move.ownerId !== playerId) continue;
 
-        // Case A (Prefix Extension): new path starts with the old path up to its length
+        // A: new path starts with the whole old path
         let isPrefixExtension = path.length > move.path.length;
         if (isPrefixExtension) {
             for (let j = 0; j < move.path.length; j++) {
@@ -443,10 +408,10 @@ function processMove(playerId, action, activeTimelineId, game) {
             break;
         }
 
-        // Case B (Destination Extension): starting tile of the new path matches final destination of old path
+        // B: new path starts where the old one ends
         const lastTile = move.path[move.path.length - 1];
         if (path[0].row === lastTile.row && path[0].col === lastTile.col) {
-            // Append subsequent steps of the new path
+            // tack on the rest
             move.path = move.path.concat(path.slice(1));
             extended = true;
             break;
@@ -454,15 +419,14 @@ function processMove(playerId, action, activeTimelineId, game) {
     }
 
     if (extended) {
-        // Record action and return early without resetting progress or returning troops
+        // Record it and bail, progress and troops untouched
         const actionForHistory = { type: 'MOVE', playerId, path, isSplit: action.isSplit };
         timeline.actions.push({ step: gameState.gameStep, action: actionForHistory });
         return;
     }
 
-    // 2. TARGET-SPECIFIC REDIRECTION & LIMIT ENFORCEMENT
-    // Compare the new move's starting tile against all active moves of the player.
-    // If a move starts at or is currently located at path[0], we redirect it.
+    // 2. REDIRECTS + LIMIT
+    // Any of their moves starting at (or currently on) path[0] gets redirected.
     const existingMoveIndex = gameState.moves.findIndex(move => {
         if (move.ownerId !== playerId) return false;
         const origStart = move.path[0];
@@ -476,7 +440,7 @@ function processMove(playerId, action, activeTimelineId, game) {
     });
 
     if (existingMoveIndex !== -1) {
-        // Redirection: cancel/replace only that specific move and return troops
+        // Redirect: replace just that move, troops go back
         const oldMove = gameState.moves[existingMoveIndex];
         const lastPosition = oldMove.path[oldMove.pathIndex];
         const returnTile = board[lastPosition.row]?.[lastPosition.col];
@@ -485,30 +449,25 @@ function processMove(playerId, action, activeTimelineId, game) {
         }
         gameState.moves.splice(existingMoveIndex, 1);
     } else {
-        // Completely new move: check maxMovingArmies limit
+        // Brand new move, check maxMovingArmies
         const activeMovesCount = gameState.moves.filter(move => move.ownerId === playerId).length;
         const maxLimit = game.settings.maxMovingArmies || 3;
         if (activeMovesCount >= maxLimit) {
-            return; // Block the move
+            return; // nope
         }
     }
 
-    // 3. Validate ownership and size of the starting tile
+    // 3. Own the start tile and have enough army on it
     const startTile = board[path[0].row]?.[path[0].col];
     if (!startTile || startTile.ownerId !== playerId || startTile.army <= 1) return;
     
-    // If all checks pass, record and apply the new action.
+    // All good, record + apply.
     const actionForHistory = { type: 'MOVE', playerId, path, isSplit: action.isSplit };
     timeline.actions.push({ step: gameState.gameStep, action: actionForHistory });
     applyAction(gameState, actionForHistory);
 }
 
-/**
- * Processes a single discrete time step for a given timeline.
- * @param {object} currentGameState - The state of the timeline to be updated.
- * @param {string} timelineId - The ID of the timeline being processed.
- * @param {object} game - The global game object.
- */
+// One time step for one timeline.
 function runSingleTickLogic(currentGameState, timelineId, game) {
     for (let i = currentGameState.moves.length - 1; i >= 0; i--) {
         const move = currentGameState.moves[i];
@@ -523,7 +482,7 @@ function runSingleTickLogic(currentGameState, timelineId, game) {
                 continue;
             }
 
-            // Head-on Collision Check: Check if an opposing move is also mid-transit crossing paths on this tick
+            // Head-on: is an enemy move crossing us mid-transit this tick?
             const currentPos = move.path[move.pathIndex];
             let moveDestroyed = false;
 
@@ -543,7 +502,7 @@ function runSingleTickLogic(currentGameState, timelineId, game) {
                     if (move.army > other.army) {
                         move.army -= other.army;
                         currentGameState.moves.splice(j, 1);
-                        if (j < i) i--; // Adjust index due to removal
+                        if (j < i) i--; // removed one, shift back
                     } else if (other.army > move.army) {
                         other.army -= move.army;
                         currentGameState.moves.splice(i, 1);
@@ -642,12 +601,7 @@ function runSingleTickLogic(currentGameState, timelineId, game) {
     }
 }
 
-/**
- * Creates a new timeline by duplicating the state of an existing one.
- * @param {number} playerId - The ID of the player performing the action.
- * @param {string} activeTimelineId - The ID of the timeline to split.
- * @param {object} game - The global game object.
- */
+// Split: copy a timeline into a new one.
 function splitTimeline(playerId, activeTimelineId, game) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline) return;
@@ -688,12 +642,7 @@ function splitTimeline(playerId, activeTimelineId, game) {
     };
 }
 
-/**
- * Finds a valid, non-mountain tile adjacent to the given coordinates.
- * @param {{row: number, col: number}} coords - The central coordinates.
- * @param {object} currentGameState - The game state to check for valid tiles.
- * @returns {{row: number, col: number}|null} The coordinates of a valid tile, or null.
- */
+// Non-mountain tile next to coords, or null.
 function findValidAdjacentTile(coords, currentGameState) {
     const { row, col } = coords;
     const directions = [{r: -1, c: 0}, {r: 1, c: 0}, {r: 0, c: -1}, {r: 0, c: 1}];
@@ -709,10 +658,7 @@ function findValidAdjacentTile(coords, currentGameState) {
     return null;
 }
 
-/**
- * Calculates and aggregates statistics for each player.
- * @param {object} game - The global game object.
- */
+// Per-player stats.
 function calculatePlayerStats(game) {
     const stats = { global: {} };
     for (const playerSocketId in game.players) {
@@ -748,10 +694,7 @@ function calculatePlayerStats(game) {
     game.playerStats = stats;
 }
 
-/**
- * The main game loop function.
- * @param {object} game - The global game object.
- */
+// Main game loop.
 function gameLoop(game) {
     const activePlayers = new Set();
     const firstTimelineState = game.multiverse['timeline-alpha']?.currentState;
@@ -808,12 +751,7 @@ function gameLoop(game) {
     }
 }
 
-/**
- * Advances a single timeline by one tick.
- * @param {object} timeline - The timeline object to update.
- * @param {string} timelineId - The ID of the timeline.
- * @param {object} game - The global game object.
- */
+// One tick for one timeline.
 function updateTimeline(timeline, timelineId, game) {
     if (timeline.isFrozen || timeline.isUnravelling) {
         if (!timeline.isUnravelling) timeline.currentState.gameStep++;
@@ -833,17 +771,8 @@ function updateTimeline(timeline, timelineId, game) {
     }
 }
 
-/**
- * Manages paradoxes by checking for causality violations.
- * @param {object} game - The global game object.
- */
-/**
- * Manages paradoxes by checking for causality violations. If a paradox is found
- * (e.g., a unit exists from a timeline that has been rolled back or unraveled),
- * this function will neutralize the paradoxical units and territory and trigger a visual event.
- * It also handles the unravelling of timelines that no longer have a valid parent.
- * @param {object} game - The global game object.
- */
+// Paradoxes. Units/territory from rolled back or unravelled timelines get neutralized
+// (with a visual), and timelines with no valid parent unravel.
 function paradoxHandler(game) {
     for (const timelineId in game.multiverse) {
         const timeline = game.multiverse[timelineId];
@@ -865,7 +794,7 @@ function paradoxHandler(game) {
                 }
             }
             if (!tilesRemaining) {
-                // Reparent downstream child timelines to grandparent to prevent breaking the active timelines view
+                // Kids go to the grandparent so the timelines view doesn't break
                 const grandparentId = timeline.parentId;
                 for (const otherTimelineId in game.multiverse) {
                     const otherTimeline = game.multiverse[otherTimelineId];
@@ -875,7 +804,7 @@ function paradoxHandler(game) {
                 }
                 delete game.multiverse[timelineId];
             }
-        } else if (timeline.parentId) { // Check for timeline existence paradox
+        } else if (timeline.parentId) { // timeline existence paradox
             const parent = game.multiverse[timeline.parentId];
             if (!parent || parent.currentState.gameStep < timeline.splitStep) {
                 timeline.isUnravelling = true;
@@ -896,11 +825,9 @@ function paradoxHandler(game) {
                     const origin = game.multiverse[tile.causalityTag.originTimelineId];
                     if (!origin || origin.currentState.gameStep < tile.causalityTag.originStep || origin.isUnravelling) {
                         console.log(`Paradox at ${timelineId} (${row},${col}) from ${tile.causalityTag.originTimelineId}`);
-                        // --- BUG FIX ---
-                        // Resetting not only the army but also the ownership of the tile.
-                        // This prevents players from retaining territory gained from paradoxical actions.
+                        // Reset ownership too, not just army, or players keep paradox territory.
                         tile.army = 0;
-                        tile.ownerId = 0; // This line prevents the unit duplication bug.
+                        tile.ownerId = 0; // the unit duplication bug fix
                         delete tile.causalityTag;
                         game.paradoxEvents.push({ timelineId, coords: { row, col }, duration: 30 });
                     }
@@ -923,14 +850,7 @@ function paradoxHandler(game) {
     }
 }
 
-/**
- * Applies the 'Freeze' time power to a timeline.
- * @param {number} playerId - The ID of the player performing the action.
- * @param {string} activeTimelineId - The ID of the timeline to freeze.
- * @param {object} game - The global game object.
- * @param {number} duration - The number of game steps to freeze for.
- * @param {number} cost - The army cost for the action.
- */
+// Freeze a timeline.
 function freezeTimeline(playerId, activeTimelineId, game, duration, cost) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline) return;
@@ -946,14 +866,7 @@ function freezeTimeline(playerId, activeTimelineId, game, duration, cost) {
     timeline.isFrozen = true;
 }
 
-/**
- * Applies the 'Overclock' time power to a timeline.
- * @param {number} playerId - The ID of the player performing the action.
- * @param {string} activeTimelineId - The ID of the timeline to overclock.
- * @param {object} game - The global game object.
- * @param {number} duration - The number of game steps to overclock for.
- * @param {number} cost - The army cost for the action.
- */
+// Overclock a timeline.
 function overclockTimeline(playerId, activeTimelineId, game, duration, cost) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline) return;
@@ -969,13 +882,7 @@ function overclockTimeline(playerId, activeTimelineId, game, duration, cost) {
     timeline.speedMultiplier = 2.0;
 }
 
-/**
- * Reverts a timeline to a previous state in its history.
- * @param {number} playerId - The ID of the player performing the rollback.
- * @param {string} activeTimelineId - The ID of the timeline to roll back.
- * @param {number} targetStep - The game step to revert to.
- * @param {object} game - The global game object.
- */
+// Roll a timeline back to an earlier step.
 function rollbackTimeline(playerId, activeTimelineId, targetStep, game) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline || targetStep < timeline.anchorStep || targetStep >= timeline.currentState.gameStep) return;
@@ -1005,12 +912,7 @@ function rollbackTimeline(playerId, activeTimelineId, targetStep, game) {
 }
 
 
-/**
- * Sets a "save point" in a timeline.
- * @param {number} playerId - The ID of the player performing the action.
- * @param {string} activeTimelineId - The ID of the timeline to anchor.
- * @param {object} game - The global game object.
- */
+// Anchor, aka save point.
 function anchorTimeline(playerId, activeTimelineId, game) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline) return;
@@ -1026,15 +928,7 @@ function anchorTimeline(playerId, activeTimelineId, game) {
     timeline.anchorStep = timeline.currentState.gameStep;
 }
 
-/**
- * Creates a pair of linked portals between two timelines.
- * @param {number} playerId - The ID of the player opening the portal.
- * @param {string} activeTimelineId - The timeline where the portal is initiated.
- * @param {{row: number, col: number}} selectedTile - The coordinates for the portal.
- * @param {object} game - The global game object.
- * @param {number} duration - The duration the portal will last.
- * @param {number} cost - The army cost of the portal.
- */
+// Linked portal pair between two timelines.
 function openPortal(playerId, activeTimelineId, selectedTile, game, duration, cost) {
     const timeline = game.multiverse[activeTimelineId];
     if (!timeline) return;
@@ -1067,12 +961,7 @@ function openPortal(playerId, activeTimelineId, selectedTile, game, duration, co
     });
 }
 
-/**
- * Finds the location and state of a player's General tile.
- * @param {number} playerId - The ID of the player whose General to find.
- * @param {object} currentGameState - The game state to search within.
- * @returns {{row: number, col: number, tile: object}|null} An object with the General's info, or null.
- */
+// Where's this player's general? { row, col, tile } or null.
 function findGeneral(playerId, currentGameState) {
     for (let r = 0; r < BOARD_ROWS; r++) {
         for (let c = 0; c < BOARD_COLS; c++) {
@@ -1085,12 +974,7 @@ function findGeneral(playerId, currentGameState) {
     return null;
 }
 
-/**
- * Handles the consequences of a player being defeated.
- * @param {number} victorId - The ID of the player who won the engagement.
- * @param {number} defeatedId - The ID of the player whose General was captured.
- * @param {object} currentGameState - The game state where the defeat occurred.
- */
+// Someone's general got taken.
 function handlePlayerDefeat(victorId, defeatedId, currentGameState) {
     for (let r = 0; r < BOARD_ROWS; r++) {
         for (let c = 0; c < BOARD_COLS; c++) {
@@ -1101,11 +985,7 @@ function handlePlayerDefeat(victorId, defeatedId, currentGameState) {
     }
 }
 
-/**
- * Calculates a separate visibility grid for each timeline for a specific player.
- * @param {number} playerId - The ID of the player to calculate visibility for.
- * @param {object} game - The global game object.
- */
+// Visibility grid per timeline for one player.
 function updatePlayerVisibility(playerId, game) {
     const { rows, cols } = game.boardDimensions;
     if (!game.visibility[playerId]) game.visibility[playerId] = {};
@@ -1141,11 +1021,7 @@ function updatePlayerVisibility(playerId, game) {
     }
 }
 
-/**
- * Creates a tailored, pruned version of the game state for a specific player.
- * @param {number} playerId - The ID of the player for whom to generate the state.
- * @returns {object} A pruned game state object ready to be sent to the client.
- */
+// Pruned state for one player, ready to send.
 function getPrunedClientState(playerId) {
     const prunedMultiverse = JSON.parse(JSON.stringify(game.multiverse));
     const visibilityForPlayer = game.visibility[playerId];
@@ -1215,18 +1091,7 @@ function getPrunedClientState(playerId) {
 }
 
 
-/**
- * Returns a clean, pruned array of player objects suitable for sending to the client.
- * This removes large or circular server-only references (like aiInstance).
- * @param {object} playersMap - The game.players object map.
- * @returns {object[]} Array of clean player objects.
- */
-/**
- * Returns a clean, pruned array of player objects suitable for sending to the client.
- * This removes large or circular server-only references (like aiInstance).
- * @param {object} playersMap - The game.players object map.
- * @returns {object[]} Array of clean player objects.
- */
+// Client-safe player list (drops server-only stuff like aiInstance).
 function getClientPlayersList(playersMap) {
     return Object.entries(playersMap).map(([socketId, player]) => {
         const { aiInstance, ...cleanPlayer } = player;
@@ -1234,27 +1099,24 @@ function getClientPlayersList(playersMap) {
     });
 }
 
-/**
- * Deterministically resets the game state back to the lobby, preserving human player configurations.
- * @param {object} game - The global game object.
- */
+// Back to the lobby, humans keep their setup.
 function resetGameToLobby(game) {
     if (game.gameInterval) clearTimeout(game.gameInterval);
     if (game.gameOverTimeout) clearTimeout(game.gameOverTimeout);
 
-    // Regenerate randomized golden ratio HSL player colors on lobby reset
+    // New colours each lobby
     PLAYER_COLORS = generatePlayerColors(MAX_PLAYERS);
 
-    // Keep the human sockets that are in this match (all sockets when there are no rooms, as in tests)
+    // Keep this match's humans (all sockets when there are no rooms, i.e. tests)
     const roomMembers = game.room ? io.sockets.adapter.rooms.get(game.room) : null;
     const connectedSockets = new Map(
         [...io.sockets.sockets].filter(([sid]) => !game.room || (roomMembers && roomMembers.has(sid)))
     );
     
-    // Retain previous game settings
+    // Keep the old settings
     const currentSettings = { ...game.settings };
     
-    // Reset game object
+    // Fresh game
     const newGame = createNewGame();
     newGame.settings = currentSettings;
     
@@ -1278,22 +1140,19 @@ function resetGameToLobby(game) {
     game.visibility = newGame.visibility;
     game.playerStats = newGame.playerStats;
 
-    // Automatically re-evaluate default AI opponent
+    // Redo the default AI
     ensureAIPlayerInLobby(game);
 
     const hostPlayerId = game.players[game.hostId]?.id;
     roomEmit('lobby-update', { players: getClientPlayersList(game.players), settings: game.settings, hostPlayerId });
 }
 
-/**
- * Integrates or removes the AI opponent player in the lobby based on the active human player count.
- * @param {object} game - The global game object.
- */
+// Add/remove the lobby AI based on how many humans are in.
 function ensureAIPlayerInLobby(game) {
     if (game.gameState !== 'LOBBY') return;
     const humanSockets = Object.keys(game.players).filter(sid => !sid.startsWith('ai-socket-opponent'));
     
-    // Check if there are any AI players in the lobby (either default or manual)
+    // Any AI in the lobby (default or manual)?
     const hasAI = Object.keys(game.players).some(sid => sid.startsWith('ai-socket-opponent'));
     
     if (humanSockets.length === 1 && !hasAI) {
@@ -1316,15 +1175,14 @@ function ensureAIPlayerInLobby(game) {
 }
 
 // --- Socket.IO Connection Handling ---
-// Who is connecting (ticket from the PHP site, or a guest) and which match they join.
-// Clients send { ticket, game, new } in the handshake auth.
+// Who's connecting (PHP ticket or guest) and which match. Handshake auth is { ticket, game, new }.
 io.use(async (socket, next) => {
     try {
         const auth = socket.handshake.auth || {};
         const user = await db.redeemTicket(auth.ticket);
         socket.data.identity = user
             ? { userId: user.userId, name: user.displayName || user.username }
-            : { userId: null, name: null }; // guests get "Guest N" once they have a player number
+            : { userId: null, name: null }; // guests become "Guest N" once they get a number
 
         let target = null;
         if (auth.game != null && auth.game !== '') {
@@ -1346,13 +1204,13 @@ io.use(async (socket, next) => {
 io.on('connection', (socket) => {
     const myGame = socket.data.game;
     socket.join(myGame.room);
-    // Run every handler for this socket against its own match.
+    // Every handler runs against this socket's match.
     const onGame = (event, fn) => socket.on(event, (...args) => {
         if (myGame.destroyed) return;
         withGame(myGame, () => fn(...args));
     });
     withGame(myGame, () => handleConnection(socket, onGame));
-    // A match nobody managed to join (e.g. the join was refused) shouldn't linger in search.
+    // Nobody got in (join refused etc), don't leave it in search.
     if (humanSocketIds(myGame).length === 0) destroyGame(myGame);
 });
 
@@ -1442,7 +1300,7 @@ function handleConnection(socket, onGame) {
                     const activeTimelinesCount = Object.values(game.multiverse).filter(t => !t.isFrozen).length || 1;
                     const tickDuration = (game.settings.gameTickMs || 125) * activeTimelinesCount;
 
-                    // AI logic ticks before running the game tick
+                    // AI thinks, then the game ticks
                     for (const socketId in game.players) {
                         const player = game.players[socketId];
                         if (player && player.isAI && player.aiInstance) {
@@ -1623,7 +1481,7 @@ function handleConnection(socket, onGame) {
         if (player && player.isAI) {
             delete game.players[aiSocketId];
             
-            // Re-index remaining players to ensure sequential dynamic IDs
+            // Re-number whoever's left so IDs stay sequential
             let index = 1;
             for (const sid in game.players) {
                 const p = game.players[sid];
@@ -1689,7 +1547,7 @@ function handleConnection(socket, onGame) {
             resetGameToLobby(game);
         }
 
-        // Nobody human left: the match is gone.
+        // No humans left, match is gone.
         if (humanSocketIds(game).length === 0) {
             destroyGame(game);
         }

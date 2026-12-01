@@ -1,8 +1,5 @@
 <?php
 // Who is logged in, and what their role lets them do.
-//
-// Logging in means saving user_id, username and role in $_SESSION,
-// exactly like the demo's AuthController. Every other method just reads them back.
 class Auth
 {
     // Roles and permissions: what each role is allowed to do.
@@ -15,7 +12,7 @@ class Auth
 
     public static function login($user)
     {
-        // A new session ID on login stops session fixation attacks.
+        // Session fixation prevention.
         session_regenerate_id(true);
 
         $_SESSION['user_id']  = $user['user_id'];
@@ -28,7 +25,7 @@ class Auth
         Session::destroy();
     }
 
-    // Saving user_id is what "logged in" means.
+    // Saving user_id is logged_in
     public static function check()
     {
         return isset($_SESSION['user_id']);
@@ -49,7 +46,7 @@ class Auth
         return $_SESSION['role'] ?? null;
     }
 
-    // The list of permissions for the logged-in user's role (empty for guests).
+    // List of perms for users role.
     public static function permissions()
     {
         return self::$permissions[self::role()] ?? [];

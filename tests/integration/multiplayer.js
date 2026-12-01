@@ -1,14 +1,11 @@
-/**
- * End-to-end check of the Node game server with the PHP site and MySQL.
- *
- * Needs: a freshly seeded database, the PHP site running (web/), this game server
- * running with DB access, and `npm install --no-save socket.io-client` for the test client.
- *
- *   GAME_URL=http://localhost:3000 SITE_URL=http://127.0.0.1:8000/index.php \
- *   node tests/integration/multiplayer.js
- *
- * It is not part of `npm test`, because it needs those servers up.
- */
+// Full run of Node + PHP site + MySQL together.
+// Needs a fresh seeded DB, the PHP site up, this server up with DB access,
+// and `npm install --no-save socket.io-client`.
+//
+//   GAME_URL=http://localhost:3000 SITE_URL=http://127.0.0.1:8000/index.php \
+//   node tests/integration/multiplayer.js
+//
+// Not in `npm test` since it needs the servers running.
 const { io } = require('socket.io-client');
 const mysql = require('mysql2/promise');
 
@@ -22,7 +19,7 @@ function check(name, cond, detail = '') {
 }
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
-/** Log in on the PHP site and ask it for a game ticket, like the Join button does. */
+// Log in on the site and grab a ticket, same as the Join button.
 async function siteTicket(login, password, gameId) {
     let cookie = '';
     const keep = (res) => {
@@ -47,11 +44,11 @@ async function siteTicket(login, password, gameId) {
         method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(body),
     });
-    // Second argument: the Location may be relative ("/play/?...") when Apache serves the game.
+    // Base URL because Location can be relative ("/play/?...") behind Apache.
     return new URL(res.headers.get('location'), SITE_URL).searchParams;
 }
 
-/** Connect like the browser client does and collect the events we care about. */
+// Connect like the browser does and collect the events we care about.
 function connect(auth) {
     return new Promise((resolve) => {
         const socket = io(GAME_URL, { auth, forceNew: true, transports: ['websocket'] });
@@ -66,7 +63,7 @@ function connect(auth) {
     });
 }
 
-/** Game names on the site's "Find a game" page (the first column of each table row). */
+// Game names off the "Find a game" page (first column).
 async function siteGameNames() {
     const html = await (await fetch(`${SITE_URL}?url=games`)).text();
     return [...html.matchAll(/<tr>\s*<td>([^<]*)<\/td>/g)].map(m => m[1].replace(/&#039;/g, "'"));
@@ -81,11 +78,11 @@ const names = (c) => (c.lobby?.players || []).map(p => p.name);
     });
     const gameRow = async (id) => (await db.execute('SELECT * FROM games WHERE game_id = ?', [id]))[0][0];
 
-    // Seeded sample games were closed when the server started.
+    // Seeded games got closed on server start.
     const [[{ open }]] = await db.execute("SELECT COUNT(*) AS open FROM games WHERE status != 'finished'");
     check('stale games closed on server start', open === 0, `open=${open}`);
 
-    // 1. A logged-in member hosts a new game through the site.
+    // 1. Member hosts through the site.
     const hostParams = await siteTicket('player1', 'Password123!');
     check('site sends new=1 and a ticket', hostParams.get('new') === '1' && /^[0-9a-f]{64}$/.test(hostParams.get('ticket') || ''));
     const host = await connect({ ticket: hostParams.get('ticket'), new: true });
@@ -103,26 +100,26 @@ const names = (c) => (c.lobby?.players || []).map(p => p.name);
         JSON.stringify(names(reuse)));
     reuse.socket.disconnect();
 
-    // 3. A guest joins the same match from the search page.
+    // 3. Guest joins it from search.
     const guest = await connect({ game: String(gameId) });
     check('guest joins the chosen match as Guest 2', names(guest).includes('Guest 2') && names(guest).includes('Player One'),
         JSON.stringify(names(guest)));
     await wait(100);
     check('both players see each other', names(host).includes('Guest 2'));
 
-    // 4. Another guest hosts a separate match; the first room doesn't hear about it.
+    // 4. Another guest hosts elsewhere, first room shouldn't hear about it.
     const before = host.events.length;
     const other = await connect({ new: true });
     check('second match is separate', !names(other).includes('Player One'));
     await wait(100);
     check('first match gets no events from the second', host.events.length === before);
 
-    // 5. The site's search lists both live matches.
+    // 5. Search shows both.
     const listed = await siteGameNames();
     check('site search lists both live matches', listed.includes("Player One's game") && listed.includes('Guest game'),
         JSON.stringify(listed));
 
-    // 6. Start the first match.
+    // 6. Start the first one.
     host.socket.emit('player-ready', true);
     guest.socket.emit('player-ready', true);
     await wait(400);
@@ -136,14 +133,14 @@ const names = (c) => (c.lobby?.players || []).map(p => p.name);
     const late = await connect({ game: String(gameId) });
     check('joining a running match is refused', late.events.includes('game-in-progress'));
 
-    // 7. The guest leaves, so the member wins.
+    // 7. Guest leaves, member wins.
     guest.socket.disconnect();
     await wait(1500);
     check('remaining player gets game over', host.events.includes('game-over'));
     const [[won]] = await db.execute('SELECT result FROM game_players WHERE game_id = ? AND user_id = (SELECT user_id FROM users WHERE username = ?)', [gameId, 'player1']);
     check('member result recorded as won', won && won.result === 'won', JSON.stringify(won));
 
-    // 8. Everyone leaves: matches close and drop out of search.
+    // 8. Everyone leaves, matches close and drop out of search.
     host.socket.disconnect();
     other.socket.disconnect();
     await wait(300);

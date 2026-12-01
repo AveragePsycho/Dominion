@@ -57,7 +57,7 @@ button.ready {
     gap: 20px;
     overflow-y: auto;
     min-width: 250px;
-    position: relative; /* This is needed for the scrubber */
+    position: relative; /* scrubber needs this */
 }
 
 #timeline-controls button {
@@ -83,9 +83,8 @@ button.ready {
 
 #timeline-scrubber {
     position: absolute;
-    /* Adjust positioning relative to the container's padding */
-    left: 15px; /* Aligns with the container's padding */
-    top: 0; /* JS will control this */
+    left: 15px; /* lines up with the container padding */
+    top: 0; /* JS sets this */
     width: 14px;
     height: 14px;
     background-color: #ffc107;
@@ -94,7 +93,7 @@ button.ready {
     transform: translate(-50%, -50%);
     cursor: grab;
     z-index: 10;
-    pointer-events: none; /* Prevents it from interfering with mouse events on the canvas */
+    pointer-events: none; /* clicks go through to the canvas */
 }
 
 #game-status {
@@ -131,7 +130,7 @@ button.ready {
     font-weight: bold;
 }
 #history-preview-info span {
-    color: #ffc107; /* Gold color for emphasis */
+    color: #ffc107; /* gold */
 }
 
 
@@ -221,7 +220,7 @@ button.ready {
 #modal-cost-display {
     margin: 15px 0;
     font-weight: bold;
-    color: #ffc107; /* A gold/yellow color for cost */
+    color: #ffc107; /* gold for costs */
 }
 
 .modal-buttons {
@@ -374,7 +373,7 @@ button.ready {
     background-color: #c82333;
 }
 
-/* --- Premium custom settings slider & collapsible styling --- */
+/* --- Settings sliders + collapsibles --- */
 #customization-container details details {
     border: 1px solid rgba(255, 255, 255, 0.05);
     border-radius: 4px;
