@@ -6,7 +6,10 @@ const path = require('path');
 const db = require('./db');
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+// Compress messages over 1 KB. Each game-state-update is a large JSON object
+// (about 1.6 MB per player per tick in a 30-player match), and compression
+// shrinks that traffic about 80x, so it fits a home upload behind a tunnel.
+const io = new Server(server, { perMessageDeflate: { threshold: 1024 } });
 const PORT = process.env.PORT || 3000;
 app.use(express.static(path.join(__dirname, 'public')));
 

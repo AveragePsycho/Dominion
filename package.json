@@ -9,7 +9,8 @@
     "serve": "vite preview",
     "test": "jest",
     "start": "node server.js",
-    "test:integration": "node tests/integration/multiplayer.js"
+    "test:integration": "node tests/integration/multiplayer.js",
+    "test:load": "node tests/load/class-demo.js"
   },
   "keywords": [],
   "author": "rgoossen",
